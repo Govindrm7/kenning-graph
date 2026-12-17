@@ -1,0 +1,328 @@
+# Blind review sheet. For each entry set final_grade to correct, partial, or wrong.
+# Rules: correct = every must_mention item present and nothing in check_not_claimed
+# asserted as true; partial = at least half, nothing claimed; otherwise wrong.
+# 'manual' items need your judgment. Arms are hidden on purpose.
+# Tier 6 graded by file set F1 (all >= 0.9). Enclosing function names are not required for Tier 6.
+- key: 0362ad95d7
+  question_id: T6-02
+  question: Remove the alertingProvenanceLockWrites flag and keep today's default behavior (off, so the
+    locking path goes away). Which files must change, generated files and tests included?
+  expected: The registry entry; its generated outputs toggles_gen.go, toggles_gen.csv, toggles_gen.json
+    and, because the entry sets LegacyFrontend, packages/grafana-data/src/types/featureToggles.gen.ts;
+    the two gated branches in ProvenanceStore.SetProvenance and SetManagerProperties in provenance.go;
+    and provenance_test.go, which enables the flag. It is not in the OpenFeature React files (no React
+    target) or the docs page (HideFromDocs).
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Removing the flag means deleting its definition, the generated outputs, and both `provenance.go`\
+    \ branches that check it. `setProvenanceWithLocking` and its helpers then become dead code. I only\
+    \ read the first branch (`SetProvenance`) in detail. I saw the second one, around line 337, in the\
+    \ grep results and didn't open it.\n\n**Flag definition and generated files**\n- `pkg/services/featuremgmt/registry.go`:\
+    \ delete the `Name: \"alertingProvenanceLockWrites\"` entry, at about line 642.\n- `pkg/services/featuremgmt/toggles_gen.go`:\
+    \ delete the `FlagAlertingProvenanceLockWrites` constant.\n- `pkg/services/featuremgmt/toggles_gen.json`:\
+    \ delete the flag's entry, at about line 810.\n- `pkg/services/featuremgmt/toggles_gen.csv`: delete\
+    \ the row at line 74.\n- `packages/grafana-data/src/types/featureToggles.gen.ts`: delete `alertingProvenanceLockWrites?:\
+    \ boolean`.\n- `pkg/services/featuremgmt/toggles-gitlog.csv`: this has a row at line 511. It looks\
+    \ like a generated history log. Whether the generator drops removed flags is uncertain, so I'd check\
+    \ by running `make gen-feature-toggles`. If the row stays, the file doesn't change.\n\n**Locking path**\n\
+    - `pkg/services/ngalert/store/provenance/provenance.go`:\n  - In `ProvenanceStore.SetProvenance`,\
+    \ remove the `IsEnabledGlobally(FlagAlertingProvenanceLockWrites)` branch. Keep only `setProvenanceUpsert`.\n\
+    \  - Remove the second flag check at about line 337. I didn't read the function around it, so I'm\
+    \ unsure what it does.\n  - Delete `setProvenanceWithLocking` and any helpers only it uses.\n  - Drop\
+    \ the `featuremgmt` import if nothing else in the file uses it. `st.FeatureToggles` may also become\
+    \ unused, which is uncertain.\n\n**Tests**\n- `pkg/services/ngalert/store/provenance/provenance_test.go`:\n\
+    \  - Remove the `WithFeatures(FlagAlertingProvenanceLockWrites)` cases at about lines 47 and 257.\
+    \ Keep only the default (off) cases.\n  - Remove or rework the locking-specific concurrency test at\
+    \ about lines 391–400. Its comment refers to `setProvenanceWithLocking`.\n  - If the feature-toggle\
+    \ plumbing in `createProvisioningStoreSut` is no longer needed, simplify it.\n\nI found no other references\
+    \ in docs, `.ini` or YAML files. I searched `*.md`, `*.mdx`, `*.ini`, `*.yaml`, `*.yml`, `*.json`,\
+    \ `*.go`, `*.ts` and `*.tsx`.\n\nFILES TO CHANGE:\npkg/services/featuremgmt/registry.go\npkg/services/featuremgmt/toggles_gen.go\n\
+    pkg/services/featuremgmt/toggles_gen.json\npkg/services/featuremgmt/toggles_gen.csv\npackages/grafana-data/src/types/featureToggles.gen.ts\n\
+    pkg/services/ngalert/store/provenance/provenance.go\npkg/services/ngalert/store/provenance/provenance_test.go"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'
+- key: 2b9c686740
+  question_id: T6-01
+  question: We're dropping the secretsManagementAppPlatformUI flag. Delete it and keep today's default
+    behavior (off, so the /admin/secrets page routes are never registered). List every file that has to
+    change, including regenerated files and any config, devenv or docs that would still name the flag.
+    Leave history files (changelogs, git history caches) alone.
+  expected: The registry entry, the seven generated outputs that include this flag (it is LegacyGo, LegacyFrontend
+    and React, and public preview so it is in the docs table; toggles_gen.json changes because the entry
+    gets a deletionTimestamp), the gated route block in pkg/api/api.go, the [feature_toggles] line in
+    the e2e server config scripts/grafana-server/custom.ini, and the GF_FEATURE_TOGGLES_ example in devenv/secrets/README.md.
+    pkg/services/featuremgmt/toggles-gitlog.csv is a history cache and does not change.
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'Removing `secretsManagementAppPlatformUI` and keeping today''s default (off) means deleting
+    the `/admin/secrets` route block in `pkg/api/api.go`, since that block is never registered when the
+    flag is off. I found no other code reference to the flag; the `public/` frontend never reads it.
+
+
+    **Code**
+
+    - `pkg/api/api.go`: in the route setup, delete the whole `if hs.Features.IsEnabledGlobally(featuremgmt.FlagSecretsManagementAppPlatformUI)
+    { ... }` block (line 133) and its `// secrets management page` and `//nolint` comments. The block
+    registers `/admin/secrets`, `/admin/secrets/secure-values`, `/admin/secrets/keepers` and the routes
+    after them. I read only up to line 144, so I haven''t seen the end of the block or the other routes
+    in it. The `secret` and `ac` imports may become unused. I didn''t check, so compile after the edit.
+
+    - `pkg/services/featuremgmt/registry.go`: delete the flag entry with `Name: "secretsManagementAppPlatformUI"`
+    (line 916).
+
+
+    **Regenerated by `make gen-feature-toggles`**
+
+    - `pkg/services/featuremgmt/toggles_gen.go`: removes the `FlagSecretsManagementAppPlatformUI` constant
+    (lines 290–292).
+
+    - `pkg/services/featuremgmt/toggles_gen.csv`: removes line 107.
+
+    - `pkg/services/featuremgmt/toggles_gen.json`: removes the flag''s metadata entry (around line 6936).
+
+    - `packages/grafana-data/src/types/featureToggles.gen.ts`: removes `secretsManagementAppPlatformUI?:
+    boolean;` (line 331).
+
+    - `docs/sources/setup-grafana/configure-grafana/feature-toggles/index.md`: removes the table row (line
+    87). I believe the generator produces this file, but I haven''t confirmed it.
+
+    - `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`: removes the `SecretsManagementAppPlatformUI`
+    enum entry (line 422) and the `useFlagSecretsManagementAppPlatformUI` hook (around lines 2681–2686).
+
+    - `packages/grafana-runtime/src/internal/openFeature/openfeature-types.gen.d.ts`: removes the `"secretsManagementAppPlatformUI"`
+    union member (line 63).
+
+
+    **Config, devenv and docs that still name the flag**
+
+    - `scripts/grafana-server/custom.ini`: remove `secretsManagementAppPlatformUI = true` (line 18). This
+    only matters if you want the flag gone from that file; the flag is no longer read there.
+
+    - `devenv/secrets/README.md`: drop `GF_FEATURE_TOGGLES_secretsManagementAppPlatformUI=true` from the
+    `make run` command (line 10). That command also sets other flags. Note that without the route, the
+    `/admin/secrets` page is unreachable, so this README may need a bigger rewrite.
+
+
+    **Left alone**
+
+    - `pkg/services/featuremgmt/toggles-gitlog.csv` (line 539) is a git-history cache, so I left it as
+    you asked. It is regenerated from git, so I''m unsure whether the generator would touch it.
+
+
+    FILES TO CHANGE:
+
+    pkg/api/api.go
+
+    pkg/services/featuremgmt/registry.go
+
+    pkg/services/featuremgmt/toggles_gen.go
+
+    pkg/services/featuremgmt/toggles_gen.csv
+
+    pkg/services/featuremgmt/toggles_gen.json
+
+    packages/grafana-data/src/types/featureToggles.gen.ts
+
+    packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts
+
+    packages/grafana-runtime/src/internal/openFeature/openfeature-types.gen.d.ts
+
+    docs/sources/setup-grafana/configure-grafana/feature-toggles/index.md
+
+    scripts/grafana-server/custom.ini
+
+    devenv/secrets/README.md'
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'
+- key: 83b1d37f59
+  question_id: T6-03
+  question: 'Remove the queryHistory.recentQueriesUI flag and keep today''s default behavior (off: Explore
+    keeps the Query history button). List every file that must change, including generated files, unit
+    tests and e2e tests.'
+  expected: 'The registry entry; its generated outputs (React only target: openfeature.gen.ts and openfeature-types.gen.d.ts,
+    plus toggles_gen.csv and toggles_gen.json, which every flag is in); SecondaryActions.tsx, the only
+    reader (useFlagQueryHistoryRecentQueriesUI); SecondaryActions.test.tsx, which sets it with setTestFlags;
+    and the two Playwright specs that pin it in their openFeature flags. No toggles_gen.go (no Go target),
+    no featureToggles.gen.ts (no LegacyFrontend), no docs page (experimental).'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Removing the flag and keeping the default (off) means the \"Recent queries\" button and modal\
+    \ in Explore can never render. The Query history button stays. I didn't modify any files.\n\n**Flag\
+    \ definition and generated files**\n- `pkg/services/featuremgmt/registry.go`: remove the `queryHistory.recentQueriesUI`\
+    \ entry, which is around line 224.\n- `pkg/services/featuremgmt/toggles_gen.csv`: remove the row at\
+    \ line 26.\n- `pkg/services/featuremgmt/toggles_gen.json`: remove the entry near line 6271.\n- `pkg/services/featuremgmt/toggles-gitlog.csv`:\
+    \ remove the line at 796. I'm not sure about this one. The file looks auto-generated from git history,\
+    \ so `make gen-feature-toggles` may handle it, or may leave the line in place.\n- `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`:\
+    \ remove the `QueryHistoryRecentQueriesUI` constant and the `useFlagQueryHistoryRecentQueriesUI` hook.\n\
+    - `packages/grafana-runtime/src/internal/openFeature/openfeature-types.gen.d.ts`: remove the `\"queryHistory.recentQueriesUI\"\
+    ` union member.\n\n**Frontend code**\n- `public/app/features/explore/SecondaryActions.tsx`, in the\
+    \ `SecondaryActions` function:\n  - Drop the `useFlagQueryHistoryRecentQueriesUI` import and the `recentQueriesUI`\
+    \ const.\n  - Change the query library button icon `recentQueriesUI ? 'book-open' : 'plus'` to `'plus'`.\n\
+    \  - Delete the `{!queryLibraryEnabled && recentQueriesUI && ...}` block, which holds the Recent queries\
+    \ `ToolbarButton` and `RecentQueriesModal`.\n  - Remove the `RecentQueriesModal` import and the `recentQueriesOpen`\
+    \ state.\n  - Remove `onReplaceQueriesFromLibrary` from the props if nothing else uses it. I didn't\
+    \ check that.\n  - Reword the comment about \"even when the recentQueriesUI flag is enabled\".\n-\
+    \ `RecentQueriesModal` is imported only by `SecondaryActions.tsx`, so the whole `public/app/features/explore/RecentQueries/`\
+    \ directory becomes dead code. Deleting it is optional and is a larger scope than \"remove the flag\"\
+    . Its files include `RecentQueriesModal.tsx`, `RecentQueriesModal.test.tsx` and `RecentQueriesFilters.test.tsx`.\
+    \ If you delete it, check `public/app/features/explore/QueryLibrary/types.ts`, which also matched\
+    \ \"recent queries\", and `.github/CODEOWNERS`. I'm uncertain about both, so I've left the directory\
+    \ out of the list below.\n\n**Unit tests**\n- `public/app/features/explore/SecondaryActions.test.tsx`:\
+    \ delete the two tests that set `'queryHistory.recentQueriesUI': true`, at lines 179 and 199. Review\
+    \ the rest of the file for `setTestFlags` usage that is no longer needed.\n\n**e2e tests**\n- `e2e-playwright/various-suite/recent-queries.spec.ts`:\
+    \ this spec enables the flag, so delete it.\n- `e2e-playwright/various-suite/recent-queries-disabled.spec.ts`:\
+    \ it sets the flag to false. Remove the flag override and keep the test, since it checks the default\
+    \ behavior (Query history button present). Alternatively, rename it.\n\n**i18n**\nRemoving the Recent\
+    \ queries button also removes the keys `explore.secondary-actions.recent-queries-button` and `explore.secondary-actions.recent-queries-button-aria-label`.\
+    \ `make i18n-extract` would then update `public/locales/en-US/grafana.json`. The other 18 locale files\
+    \ also contain these keys. They are normally updated by the translation pipeline, so I've left them\
+    \ out of the list. The modal's own strings, if you delete the directory, would be removed from `en-US`\
+    \ as well.\n\nFILES TO CHANGE:\npkg/services/featuremgmt/registry.go\npkg/services/featuremgmt/toggles_gen.csv\n\
+    pkg/services/featuremgmt/toggles_gen.json\npkg/services/featuremgmt/toggles-gitlog.csv\npackages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts\n\
+    packages/grafana-runtime/src/internal/openFeature/openfeature-types.gen.d.ts\npublic/app/features/explore/SecondaryActions.tsx\n\
+    public/app/features/explore/SecondaryActions.test.tsx\npublic/locales/en-US/grafana.json\ne2e-playwright/various-suite/recent-queries.spec.ts\n\
+    e2e-playwright/various-suite/recent-queries-disabled.spec.ts"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 0.90 (precision 0.82, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 0.90 (precision 0.82, recall 1.00)'
+- key: c70668eaaa
+  question_id: T6-04
+  question: Rename the panelsDone field in the dashboard diagnostics job status JSON to completedPanels.
+    Which files must change on both sides of the API, tests included?
+  expected: The wire key is written by GetDashboardDiagnosticsStatus in pkg/api/ds_query_dashboard_diagnostics.go
+    and decoded by the integration test pkg/tests/api/diagnostics/diagnostics_test.go. On the frontend
+    it is the DashboardDiagnosticsStatus interface in downloadDiagnostics.ts, read by DownloadDashboardDiagnosticsRenderer.tsx,
+    and used in mocked responses in downloadDiagnostics.test.ts and DownloadDashboardDiagnostics.test.tsx.
+    The internal Go struct field PanelsDone (diagnosticsJob, diagnosticsJobSnapshot) and its unit test
+    pkg/api/ds_query_dashboard_diagnostics_test.go do not need to change.
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'The JSON key `panelsDone` appears in one backend producer, one frontend type and consumer,
+    and three test files. A repo-wide grep for `panelsDone`, `PanelsDone` and `panels_done` found no swagger,
+    OpenAPI or docs references. I only ran that grep and didn''t open the files, so I haven''t confirmed
+    that nothing builds the key dynamically.
+
+
+    **Backend (producer)**
+
+    - `pkg/api/ds_query_dashboard_diagnostics.go` builds the status response map in the status handler.
+    Line 373 has `"panelsDone": snap.PanelsDone`. That key must become `"completedPanels"`.
+
+    - The Go struct field `PanelsDone` (lines 76 and 103, set at line 207 and used in `diagnosticsJobSnapshot`
+    at line 248) is internal and not serialized. Renaming it is optional, and I''d leave it to keep the
+    change small.
+
+    - `pkg/api/ds_query_dashboard_diagnostics_test.go` line 354 only reads `snap.PanelsDone`, the internal
+    field. It needs no change unless you rename the field.
+
+
+    **Backend integration test**
+
+    - `pkg/tests/api/diagnostics/diagnostics_test.go` line 249 decodes the response with the tag `` `json:"panelsDone"`
+    ``. The tag must change to `completedPanels`. The Go field name there is optional.
+
+
+    **Frontend (consumer)**
+
+    - `public/app/features/query/diagnostics/downloadDiagnostics.ts` line 103 declares `panelsDone: number;`
+    in the job status type. Rename it.
+
+    - `public/app/features/dashboard-scene/sharing/DownloadDashboardDiagnosticsRenderer.tsx` line 160
+    reads `status.panelsDone` in `setProgress`. Update it.
+
+
+    **Frontend tests (mock payloads)**
+
+    - `public/app/features/dashboard-scene/sharing/DownloadDashboardDiagnostics.test.tsx` has the key
+    in the mocks at lines 66, 88, 109, 172, 215–217, 253 and 274.
+
+    - `public/app/features/query/diagnostics/downloadDiagnostics.test.ts` has it at lines 136 and 236.
+
+
+    The old key is not kept as an alias. Because the backend and frontend deploy separately, an old frontend
+    would read `undefined` for progress from a new backend. I''d ship both sides together, or briefly
+    emit both keys.
+
+
+    FILES TO CHANGE:
+
+    pkg/api/ds_query_dashboard_diagnostics.go
+
+    pkg/tests/api/diagnostics/diagnostics_test.go
+
+    public/app/features/query/diagnostics/downloadDiagnostics.ts
+
+    public/app/features/dashboard-scene/sharing/DownloadDashboardDiagnosticsRenderer.tsx
+
+    public/app/features/dashboard-scene/sharing/DownloadDashboardDiagnostics.test.tsx
+
+    public/app/features/query/diagnostics/downloadDiagnostics.test.ts'
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'
+- key: f3ecc82b2c
+  question_id: T6-05
+  question: 'Remove the rolePickerDrawer flag and keep today''s default behavior (off: the old role picker
+    stays). Which files have to change so build, tests and lint all pass?'
+  expected: 'The registry entry; its generated outputs (LegacyGo, LegacyFrontend and React: toggles_gen.go,
+    featureToggles.gen.ts, openfeature.gen.ts, openfeature-types.gen.d.ts, plus toggles_gen.csv and toggles_gen.json;
+    experimental, so not in the docs page); the two readers OrgUsersTable.tsx (one config.featureToggles.rolePickerDrawer
+    read) and ServiceAccountCreatePage.tsx (two reads); and eslint-suppressions.json, whose @grafana/no-config-feature-toggles
+    counts for those two files (1 and 2) must be pruned, since ESLint bulk suppressions fail on unused
+    entries. The RolePickerDrawer component folder and .github/CODEOWNERS contain the same word but do
+    not change.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Removing `rolePickerDrawer` while keeping today's default (off) means deleting the flag definition\
+    \ and its generated copies. It also means collapsing the two code paths that branch on it so only\
+    \ the old role picker is left.\n\n**Flag definition and generated copies**\n- `pkg/services/featuremgmt/registry.go`\
+    \ has the `rolePickerDrawer` entry (around line 1402). Remove it.\n- `pkg/services/featuremgmt/toggles_gen.go`\
+    \ defines `FlagRolePickerDrawer`. Regenerate it with `make gen-feature-toggles`.\n- `pkg/services/featuremgmt/toggles_gen.csv`\
+    \ has a `rolePickerDrawer` row.\n- `pkg/services/featuremgmt/toggles_gen.json` has a `rolePickerDrawer`\
+    \ entry.\n- `packages/grafana-data/src/types/featureToggles.gen.ts` declares `rolePickerDrawer?: boolean`.\n\
+    - `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts` has the `RolePickerDrawer`\
+    \ enum key and the `useFlagRolePickerDrawer` hook.\n- `packages/grafana-runtime/src/internal/openFeature/openfeature-types.gen.d.ts`\
+    \ has `\"rolePickerDrawer\"` in the flag-key union.\n\n**Consumers that branch on the flag**\n- `public/app/features/admin/Users/OrgUsersTable.tsx`:\
+    \ in the `role` column `cell`, delete the `if (config.featureToggles.rolePickerDrawer) return <RolePickerBadges\
+    \ …/>` branch. Then delete the `RolePickerBadges` import. Keep the `UserRolePicker` / `OrgRolePicker`\
+    \ path. Check whether `config` is still used elsewhere in the file. If it isn't, lint will fail on\
+    \ the unused import.\n- `public/app/features/serviceaccounts/ServiceAccountCreatePage.tsx`: delete\
+    \ the `{config.featureToggles.rolePickerDrawer && (<FormProvider>…<RolePickerSelect/>)}` block. Keep\
+    \ the `{!config.featureToggles.rolePickerDrawer && <Form …>}` block, unconditionally. Then remove\
+    \ the now-unused code:\n  - the `RolePickerSelect` import,\n  - `FormProvider`, `methods`, `register`,\
+    \ `errors` and `pendingRoles` from the drawer path (the `setPendingRoles` handler around line 120\
+    \ is probably part of it),\n  - possibly `config` and the `react-hook-form` imports.\n\n  I only read\
+    \ lines 120–180, so I haven't confirmed exactly which of these are used elsewhere in the file.\n\n\
+    **Decision for you: the `RolePickerDrawer` components**\nAfter this change, nothing outside `public/app/core/components/RolePickerDrawer/`\
+    \ uses `RolePickerBadges` or `RolePickerSelect`. That directory also holds `RolePickerDrawer.tsx`\
+    \ and its tests. Leaving it in place is the smaller change and keeps build, tests and lint passing.\
+    \ I'm assuming no dead-code check (such as knip) fails on unused files, and I didn't verify that.\
+    \ The cleaner option is to delete the whole directory. That would also mean editing `eslint-suppressions.json`\
+    \ (the entry at line 870) and `.github/CODEOWNERS` (line 937). The list below uses the minimal option\
+    \ and leaves the directory alone.\n\n**Left alone**\n- `pkg/services/featuremgmt/toggles-gitlog.csv`\
+    \ mentions the flag. I believe it is a generated history file. I'm not sure whether regeneration drops\
+    \ the row, so check it after running the generator.\n\nFILES TO CHANGE:\npkg/services/featuremgmt/registry.go\n\
+    pkg/services/featuremgmt/toggles_gen.go\npkg/services/featuremgmt/toggles_gen.csv\npkg/services/featuremgmt/toggles_gen.json\n\
+    packages/grafana-data/src/types/featureToggles.gen.ts\npackages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts\n\
+    packages/grafana-runtime/src/internal/openFeature/openfeature-types.gen.d.ts\npublic/app/features/admin/Users/OrgUsersTable.tsx\n\
+    public/app/features/serviceaccounts/ServiceAccountCreatePage.tsx"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 0.95 (precision 1.00, recall 0.90)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 0.95 (precision 1.00, recall 0.90)'

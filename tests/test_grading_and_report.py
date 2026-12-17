@@ -145,3 +145,14 @@ def test_root_level_files_are_counted() -> None:
     # Look alike names do not count: .envrc is not .env, compose.full.yaml is not compose.yaml.
     tricky = "see .envrc and compose.full.yaml"
     assert score_files((".env", "compose.yaml"), tricky, known).hits == 0
+
+
+def test_file_list_section_is_scored_when_present() -> None:
+    from kenning.evaluation.grading import score_files
+
+    answer = (
+        "I read pkg/a/context.go to understand it.\n\nFILES TO CHANGE:\npkg/a/x.go\npkg/b/y.go\n"
+    )
+    known = frozenset({"pkg/a/context.go", "pkg/a/x.go", "pkg/b/y.go"})
+    score = score_files(("pkg/a/x.go", "pkg/b/y.go"), answer, known)
+    assert (score.cited, score.hits, score.f1) == (2, 2, 1.0)  # context.go is not counted

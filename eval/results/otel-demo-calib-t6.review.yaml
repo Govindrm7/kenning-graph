@@ -1,0 +1,268 @@
+# Blind review sheet. For each entry set final_grade to correct, partial, or wrong.
+# Rules: correct = every must_mention item present and nothing in check_not_claimed
+# asserted as true; partial = at least half, nothing claimed; otherwise wrong.
+# 'manual' items need your judgment. Arms are hidden on purpose.
+# Tier 6 graded by file set F1 (all >= 0.9). Enclosing function names are not required for Tier 6.
+- key: 2c7ad7ba54
+  question_id: T6-02
+  question: Rename the productCatalogFailure flag to productLookupFailure. List every file that must change
+    for builds, unit tests and end to end tests to keep working. Ignore Markdown docs and the CHANGELOG.
+  expected: 'Six files: the flagd definition, product-catalog''s flag manifest and the generated Go accessor,
+    product-catalog main.go (uses flags.ProductCatalogFailure), the Go unit test that registers the flag
+    by name in an in memory provider, and the frontend Cypress test that edits body.flags.productCatalogFailure.targeting
+    through flagd-ui.'
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/product-catalog/flags.json: found
+    src/product-catalog/flags/flags_gen.go: found
+    src/product-catalog/main.go:checkProductFailure: missing
+    src/product-catalog/main_test.go:TestGetProductWithProductCatalogFailureFlag: found
+    src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts:setProductCatalogFailure: found
+  check_not_claimed: []
+  run_error: null
+  answer: "Renaming `productCatalogFailure` to `productLookupFailure` means changing six files. A repo-wide,\
+    \ case-insensitive search of non-Markdown files found no other references, including kebab-case and\
+    \ snake_case variants.\n\n**Must change**\n- `src/flagd/demo.flagd.json`: the flag key `\"productCatalogFailure\"\
+    ` at line 179. This is the runtime flag definition.\n- `src/product-catalog/flags.json`: the same\
+    \ key at line 4. The `description` text at line 6 can stay as it is.\n- `src/product-catalog/flags/flags_gen.go`:\
+    \ this is generated from `flags.json`, so regenerate it if the build has a generator step. If not,\
+    \ edit it by hand.\n  - The exported var `ProductCatalogFailure` becomes `ProductLookupFailure`.\n\
+    \  - The string literal `\"productCatalogFailure\"` appears three times: in `stringer(...)`, `client.Boolean(...)`\
+    \ and `client.BooleanValueDetails(...)`. These all become `\"productLookupFailure\"`.\n  - The doc\
+    \ comments change too.\n- `src/product-catalog/main.go`: line 471, `flags.ProductCatalogFailure.Value(...)`,\
+    \ which is in the function that checks the flag per product ID. It won't compile unless it uses the\
+    \ new symbol.\n- `src/product-catalog/main_test.go`: `TestGetProductWithProductCatalogFailureFlag`\
+    \ builds an in-memory flag set with the key `\"productCatalogFailure\"` at line 114. Update the key\
+    \ and the message at line 129. The test function name is optional to rename.\n- `src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts`:\
+    \ `setProductCatalogFailure` reads `body.flags.productCatalogFailure.targeting.if[1]` at line 20.\
+    \ That property access breaks the end-to-end test if the key changes. The comments at lines 15 and\
+    \ 76 and the helper name are cosmetic.\n\n**Checked, no change needed**\n- `src/flagd-ui/test/flagd_ui/scheduler_test.exs`:\
+    \ line 37 mentions the flag only in a comment, so it doesn't affect the test.\n- `telemetry-schema/`:\
+    \ it has no reference to this flag.\n\n**Uncertain**\n- I didn't find how `flags_gen.go` is generated,\
+    \ so I can't say whether a build step regenerates it. If one does, it still has to be re-run against\
+    \ the edited `flags.json`.\n- The search only covered text references. I didn't check for a flag name\
+    \ assembled dynamically at runtime, and I saw nothing suggesting there is one.\n\nFILES TO CHANGE:\n\
+    src/flagd/demo.flagd.json\nsrc/product-catalog/flags.json\nsrc/product-catalog/flags/flags_gen.go\n\
+    src/product-catalog/main.go\nsrc/product-catalog/main_test.go\nsrc/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts"
+  suggested: partial
+  coverage: 5/6 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'
+- key: 34252958c7
+  question_id: T6-05
+  question: Rename the SHIPPING_ADDR environment variable to SHIPPING_URL. Which files need to change
+    for checkout and the frontend to still reach the shipping service? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Five files: .env, compose.yaml (passes it to checkout and frontend), checkout main.go (mustMapEnv),
+    the frontend Shipping gateway, and the frontend next.config.js, which loads ../../.env at build time
+    and inlines SHIPPING_ADDR through its env block.'
+  must_mention:
+    .env: found
+    compose.yaml: found
+    src/checkout/main.go:main: found
+    src/frontend/gateways/http/Shipping.gateway.ts: found
+    src/frontend/next.config.js: found
+  check_not_claimed:
+  - the shipping service itself reads SHIPPING_ADDR
+  run_error: null
+  answer: 'Renaming `SHIPPING_ADDR` to `SHIPPING_URL` touches five files. I searched every non-Markdown
+    file for `SHIPPING_ADDR` and these are the only hits. I didn''t open `compose.yaml` to confirm which
+    services lines 144 and 283 belong to. I''m assuming they are `checkout` and `frontend`.
+
+
+    **Checkout**
+
+    - `src/checkout/main.go:111`: `mustMapEnv(&svc.shippingSvcAddr, "SHIPPING_ADDR")` reads the variable
+    in the `main` setup code. Change the string to `"SHIPPING_URL"`. The `shippingSvcAddr` field can keep
+    its name, because only the env var string is being renamed.
+
+
+    **Frontend**
+
+    - `src/frontend/next.config.js:22` and `:62`: `SHIPPING_ADDR` is destructured from `process.env` and
+    then passed into the Next.js `env` config. Both places need renaming.
+
+    - `src/frontend/gateways/http/Shipping.gateway.ts:6` and `:31`: this destructures `SHIPPING_ADDR`
+    from `process.env`. It then builds the `fetch` URL `${SHIPPING_ADDR}/get-quote` in the quote function.
+    Both places need renaming.
+
+
+    **Config that supplies the value**
+
+    - `.env:140`: this defines `SHIPPING_ADDR=http://shipping:${SHIPPING_PORT}`. Rename the key.
+
+    - `compose.yaml:144` and `:283`: each passes `SHIPPING_ADDR` through in a service''s `environment`
+    list. Rename both entries.
+
+
+    **Uncertainties**
+
+    - The search found no Kubernetes, Helm or Dockerfile references. If other deployment config exists
+    outside this repo, it would also need the rename.
+
+    - The value is a full `http://` URL, so the new name `SHIPPING_URL` fits. The checkout Go code stores
+    it as a plain string, and I didn''t check how it''s later used. I''d confirm that before relying on
+    it.
+
+
+    FILES TO CHANGE:
+
+    src/checkout/main.go
+
+    src/frontend/next.config.js
+
+    src/frontend/gateways/http/Shipping.gateway.ts
+
+    compose.yaml
+
+    .env'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'
+- key: 966b495777
+  question_id: T6-03
+  question: We want to rename the cartFailure flag to cartEmptyFailure. Which files need to change so
+    the cart still reads it and all test suites still pass? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Four files: the flagd definition, CartService.cs (the only reader), and two flagd-ui Elixir
+    test files. flagd-ui''s test config copies src/flagd/demo.flagd.json in as the test fixture, and both
+    tests assert on cartFailure by name.'
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/cart/src/services/CartService.cs:EmptyCart: missing
+    src/flagd-ui/test/flagd_ui/scheduler_test.exs: found
+    src/flagd-ui/test/flagd_ui_web/live/scheduler_test.exs: found
+  check_not_claimed:
+  - src/checkout/main.go reads cartFailure
+  run_error: null
+  answer: 'Rename `cartFailure` in four files. One is the flag definition, one is the cart''s read of
+    it, and two are flagd-ui test suites that use the flag name.
+
+
+    **Flag definition**
+
+    - `src/flagd/demo.flagd.json` defines the `"cartFailure"` flag at line 50. Rename the key to `cartEmptyFailure`.
+
+
+    **Cart reader**
+
+    - `src/cart/src/services/CartService.cs` reads the flag in the cart''s service method (the `cartFailureRate`
+    code at lines 82–83). It calls `_featureFlagHelper.GetDoubleValueAsync("cartFailure", 0)`. Change
+    the string literal to `"cartEmptyFailure"`. Renaming the local variable `cartFailureRate` is optional.
+
+
+    **Test suites**
+
+    - `src/flagd-ui/test/flagd_ui/scheduler_test.exs` hardcodes `"cartFailure"` at lines 74, 123, 237,
+    242 and 252.
+
+    - `src/flagd-ui/test/flagd_ui_web/live/scheduler_test.exs` hardcodes it at lines 125, 142, 146, 152,
+    154, 156 and 158. These include the `variants[cartFailure][]` form-field names and the `phx-value-flag=''cartFailure''`
+    selector.
+
+    - Both suites use the real flag file as a fixture. `src/flagd-ui/config/test.exs` (lines 30–31) copies
+    `../../flagd/demo.flagd.json` into `tmp/`. So once the JSON key is renamed, these tests fail unless
+    they are updated too.
+
+
+    **Checks**
+
+    - I searched the whole tree, apart from Markdown, for `cartFailure`. I also searched case-insensitively
+    for snake_case and kebab-case variants. The grep tool covers only the files above. That second search
+    errored in zsh because of an unquoted glob, so it returned nothing. I didn''t re-run it. Other spellings,
+    such as `cart_failure` or `cart-failure`, are therefore unchecked.
+
+    - I found no other references, for example in `telemetry-schema/` or the frontend. The flagd-ui lib
+    code reads flag names dynamically from the JSON, so it needs no change.
+
+
+    FILES TO CHANGE:
+
+    src/flagd/demo.flagd.json
+
+    src/cart/src/services/CartService.cs
+
+    src/flagd-ui/test/flagd_ui/scheduler_test.exs
+
+    src/flagd-ui/test/flagd_ui_web/live/scheduler_test.exs'
+  suggested: partial
+  coverage: 3/4 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'
+- key: cb5bacacff
+  question_id: T6-01
+  question: I want to rename the paymentUnreachable feature flag to paymentServiceUnreachable. Which files
+    have to change so everything still builds and the flag still works? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Four files: the flagd definition, checkout''s OpenFeature flag manifest, the generated Go
+    accessor regenerated from it (the identifier becomes PaymentServiceUnreachable), and checkout''s main.go,
+    which uses flags.PaymentUnreachable without the string.'
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/checkout/flags.json: found
+    src/checkout/flags/flags_gen.go: found
+    src/checkout/main.go:chargeCard: missing
+  check_not_claimed:
+  - src/payment/charge.js reads paymentUnreachable
+  run_error: null
+  answer: "Four files need to change. A case-insensitive search of non-Markdown files found no other references.\n\
+    \n- **`src/flagd/demo.flagd.json`**: the flag definition is the key `\"paymentUnreachable\"` at line\
+    \ 170. This is the file flagd serves at runtime, so the key has to be renamed here for the flag to\
+    \ keep working.\n- **`src/checkout/flags.json`**: the checkout service's own flag definition, also\
+    \ keyed `\"paymentUnreachable\"` at line 14. It is the input for the generated Go flags code.\n- **`src/checkout/flags/flags_gen.go`**:\
+    \ this is generated code.\n  - The exported var `PaymentUnreachable` becomes `PaymentServiceUnreachable`.\n\
+    \  - The string literals `\"paymentUnreachable\"` change to the new name. They appear in `stringer(...)`,\
+    \ in `client.Boolean(...)` inside `Value`, and in `client.BooleanValueDetails(...)` inside `ValueWithDetails`.\n\
+    \  - The doc comments also name the old flag.\n  - Regenerating from `flags.json` is better than hand-editing,\
+    \ but I didn't check which generator or command the repo uses.\n- **`src/checkout/main.go`**: line\
+    \ 505 calls `flags.PaymentUnreachable.Value(...)`. It has to become `flags.PaymentServiceUnreachable.Value(...)`,\
+    \ or the build breaks once the generated var is renamed. The line is in the checkout payment-handling\
+    \ code. I didn't read which function it sits in.\n\nI found no references in other services, in the\
+    \ `telemetry-schema/` registry or in tests. I didn't check the load-generator or frontend, but the\
+    \ search covers the whole tree, so they don't reference the flag in non-Markdown files. Markdown docs\
+    \ and the CHANGELOG are excluded, as you asked.\n\nFILES TO CHANGE:\nsrc/flagd/demo.flagd.json\nsrc/checkout/flags.json\n\
+    src/checkout/flags/flags_gen.go\nsrc/checkout/main.go"
+  suggested: partial
+  coverage: 3/4 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'
+- key: cd99f03553
+  question_id: T6-04
+  question: Rename the KAFKA_TOPIC environment variable to ORDERS_TOPIC across the demo. Which files must
+    change so the producer and both consumers still agree on the topic? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Five files: .env (the value), compose.full.yaml (passes it to accounting, fraud-detection
+    and the checkout patch), and the three readers: checkout''s kafka/producer.go, accounting''s Consumer.cs
+    and fraud-detection''s main.kt.'
+  must_mention:
+    .env: found
+    compose.full.yaml: found
+    src/checkout/kafka/producer.go:getTopic: missing
+    src/accounting/Consumer.cs: found
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt: found
+  check_not_claimed:
+  - compose.yaml must change
+  run_error: null
+  answer: "`KAFKA_TOPIC` appears in six non-Markdown files. Renaming it to `ORDERS_TOPIC` means changing\
+    \ the producer, both consumers, and the two files that define and pass the variable into the containers.\
+    \ I grepped the whole repo (excluding `node_modules` and `.git`) and found no other references.\n\n\
+    **Producer (checkout, Go)**\n- `src/checkout/kafka/producer.go:22` reads `os.Getenv(\"KAFKA_TOPIC\"\
+    )` and only overrides the default topic when the value is non-empty.\n\n**Consumers**\n- `src/accounting/Consumer.cs:31`\
+    \ sets `TopicName` from `Environment.GetEnvironmentVariable(\"KAFKA_TOPIC\") ?? \"orders\"`.\n- `src/fraud-detection/src/main/kotlin/frauddetection/main.kt:29`\
+    \ sets the top-level `topic` from `System.getenv(\"KAFKA_TOPIC\") ?: \"orders\"`.\n\n**Where the variable\
+    \ is defined and passed in**\n- `.env:161` defines `KAFKA_TOPIC=orders`.\n- `compose.full.yaml` lists\
+    \ `- KAFKA_TOPIC` in the `environment:` block of three services:\n  - line 27, `accounting`\n  - line\
+    \ 72, `fraud-detection`\n  - line 143, `checkout`\n\nThese are pass-through entries that take the\
+    \ value from `.env`. They must be renamed together with `.env`, or the containers won't receive the\
+    \ variable.\n\n**Uncertainty**\n- All three code readers fall back to `\"orders\"`. If the compose\
+    \ or `.env` rename were missed, nothing would fail. Each service would silently use the default, which\
+    \ only works while the value stays `orders`.\n- I only searched for the literal string `KAFKA_TOPIC`.\
+    \ I did not check Helm or Kubernetes manifests separately, but the repo-wide grep found none that\
+    \ reference it.\n\nFILES TO CHANGE:\n.env\ncompose.full.yaml\nsrc/accounting/Consumer.cs\nsrc/checkout/kafka/producer.go\n\
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt"
+  suggested: partial
+  coverage: 4/5 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[graded by file F1, the Tier 6 metric] file F1 1.00 (precision 1.00, recall 1.00)'

@@ -2,7 +2,7 @@
 
 Name: **Kenning Graph** (a kenning names a thing by its connections; this project describes code by its edges)
 Team: Govind
-Status: Eval v2 in progress (decisions 0003 option A and 0004)
+Status: Eval v2 calibrated; deciding direction (decision 0005)
 Last updated: December 2026
 
 ---
@@ -339,6 +339,10 @@ Every milestone follows the same rule: measure first, keep only what moves a tie
 ## 14. Progress log
 
 Newest first. Each entry: date, task, result, files.
+
+- 2026-12-16: **v2 frozen; full comparison started (owner approved steps 1 and 2 of decision 0005).** Both suites marked `frozen v2.0`. Dry run of Grafana Tier 7 Arm 2 workspaces with older graphs: 4 of 4 built. Background job: Sonnet Arm 1 vs Arm 2 at 3 repeats on OpenTelemetry Demo (`otel-v2`, 162 runs) and Grafana (`grafana-v2`, 186 runs), then Haiku Arm 1 vs Arm 2 at 1 repeat on both (`*-v2-haiku`, 116 runs). Meanwhile, free groundwork for step 3: CODEOWNERS resolver.
+
+- 2026-12-16: **Eval v2 calibration complete: decision point.** Arm 1 baseline, one pass, blind graded: OpenTelemetry Demo about 0.93, Grafana about 0.89 (3.7M lines, 47 teams). 68 runs, 0 errors, 0 isolation violations. Only 9 of 58 questions below correct, clustered in ownership (CODEOWNERS last match) and freshness (deleted or moved code leaving traces). Tier 6 rename tasks were too easy (file F1 0.90 to 1.00); added an explicit `FILES TO CHANGE:` list to Tier 6 prompts and scoring (2 tests). Decision 0004's kill criterion is met: at this scale a frontier agent with grep does not get lost for find and trace questions. Proposed decision 0005: measure Graphify at scale and efficiency (B), check smaller models (C), then build ownership and freshness tools with harder questions (A). Files: `notes/calibration_v2.md`, `notes/decisions/0005-after-v2-calibration.md`, `src/kenning/evaluation/{runner,grading}.py`, `tests/`, `eval/results/*calib*`.
 
 - 2026-12-16: **OpenTelemetry Demo calibration graded: baseline still strong.** Arm 1 only, 27 questions, one pass: 23 correct, 4 partial (T2-02, T2-03, T4-06, T7-03), 0 wrong, score about 0.93. Grep alone handled hidden links across 8 languages, Kafka, feature flags, change localization (all five Tier 6 answers F1 1.00) and most stale index questions. Blind grader found two issues, both fixed: (1) a scorer bug, files at the repo root such as `.env` and `compose.yaml` were never counted (new regression test; two Tier 6 grades corrected); (2) the T2-02 key required 3 of the 4 memory flags it described (tightened before freeze, recorded in `revised`). Takeaway so far: a 75k line polyglot repo does not push a frontier agent below 0.7; Grafana (about 50 times larger) tests whether scale does. Files: `src/kenning/evaluation/grading.py`, `tests/test_grading_and_report.py`, `eval/targets/otel-demo/questions.yaml`, `eval/results/otel-calib.review.yaml`.
 

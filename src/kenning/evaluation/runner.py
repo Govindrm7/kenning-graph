@@ -38,11 +38,20 @@ Question: {question}
 In your final answer, cite the specific files (repo relative paths) and the function or symbol
 names that support it. If something is uncertain, say so."""
 
-PROMPT_VERSION = hashlib.sha256(PROMPT_TEMPLATE.encode()).hexdigest()[:12]
+# Change localization (Tier 6) is scored on an explicit file list, so files mentioned while
+# explaining do not count against precision.
+FILES_MARKER = "FILES TO CHANGE:"
+TIER6_SUFFIX = f"""
+
+End your answer with a line that says {FILES_MARKER} followed by every file that must change,
+one repo relative path per line, and nothing after the list."""
+
+PROMPT_VERSION = hashlib.sha256((PROMPT_TEMPLATE + TIER6_SUFFIX).encode()).hexdigest()[:12]
 
 
 def build_prompt(question: Question) -> str:
-    return PROMPT_TEMPLATE.format(question=question.question)
+    prompt = PROMPT_TEMPLATE.format(question=question.question)
+    return prompt + TIER6_SUFFIX if question.tier == 6 else prompt
 
 
 def build_command(*, prompt: str, arm: Arm, model: str, max_budget_usd: float) -> list[str]:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from kenning.evaluation.questions import QuestionSet
+from kenning.evaluation.questions import GroundTruth, Question, QuestionSet
 from kenning.evaluation.runner import (
     RunMeta,
     append_record,
@@ -176,3 +176,18 @@ def test_isolation_violations_are_detected() -> None:
     assert "MCP server loaded: graphify" in problems
     assert "unexpected tool offered: Edit" in problems
     assert any("Graphify visible in baseline" in p for p in problems)
+
+
+def test_tier6_prompt_asks_for_a_file_list() -> None:
+    import dataclasses
+
+    from kenning.evaluation.runner import FILES_MARKER, build_prompt
+
+    q = _question_for_prompt()
+    assert FILES_MARKER not in build_prompt(q)
+    assert FILES_MARKER in build_prompt(dataclasses.replace(q, tier=6))
+
+
+def _question_for_prompt() -> Question:
+
+    return Question("T1-01", 1, "Where?", GroundTruth("s", ("x",), (), ()), "w", "v", ())

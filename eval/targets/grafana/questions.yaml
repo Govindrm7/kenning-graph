@@ -12,7 +12,7 @@ target:
   commit: 7b66d77db415cd7be8ce138bc33ff6050c038f34
   commit_date: 2026-12-16
   local_dir: targets/grafana
-status: candidate, not yet calibrated
+status: frozen v2.0 on 2026-12-16 after calibration; ground truth changes after this need a dated revised note
 written: 2026-12-16
 
 questions:

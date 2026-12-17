@@ -133,11 +133,20 @@ def cited_files(
     return paths
 
 
+FILES_MARKER = "FILES TO CHANGE:"
+
+
+def files_section(answer: str) -> str:
+    """The text after the last FILES TO CHANGE: marker, or the whole answer if there is none."""
+    index = answer.upper().rfind(FILES_MARKER)
+    return answer[index + len(FILES_MARKER) :] if index >= 0 else answer
+
+
 def score_files(
     expected: tuple[str, ...], answer: str, known_files: frozenset[str] | None = None
 ) -> FileScore:
     root_expected = tuple(f for f in expected if "/" not in f)
-    cited = cited_files(answer, known_files, root_expected)
+    cited = cited_files(files_section(answer), known_files, root_expected)
     return FileScore(expected=len(set(expected)), cited=len(cited), hits=len(cited & set(expected)))
 
 

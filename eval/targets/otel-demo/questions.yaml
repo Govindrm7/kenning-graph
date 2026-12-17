@@ -9,7 +9,7 @@ target:
   commit: 0c6828312fa25c2562310b6771b91cf9c7e56d46
   commit_date: 2026-12-16
   local_dir: targets/otel-demo
-status: candidate, not yet calibrated
+status: frozen v2.0 on 2026-12-16 after calibration; ground truth changes after this need a dated revised note
 written: 2026-12-16
 
 questions:
