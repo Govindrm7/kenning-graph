@@ -10,9 +10,9 @@ We build on [Graphify](https://github.com/Graphify-Labs/graphify). We read and e
 
 `PLAN.md` is the full plan. Read sections 6, 7 and 10 before proposing any new work.
 
-## Current phase: Phase 0 (eval harness and baseline)
+## Current phase: Phase 0 done, rethink point (see decision 0003)
 
-Do not build Phase 2 or later code until Phase 0 results exist in `eval/results/`, unless the owner asks for it. The kill rules in `PLAN.md` section 10 only work if the baseline is measured first, and code written before the baseline tends to bias the eval toward itself.
+Phase 0 results exist (`notes/phase0_results.md`): the baseline is at the ceiling on Online Boutique, so the eval needs a harder target before Phase 2 can be measured. Do not build Phase 2 code until the owner decides on `notes/decisions/0003-phase0-pivot.md`. The kill rules in `PLAN.md` section 10 only work if the baseline is measured first, and code written before the baseline tends to bias the eval toward itself.
 
 ## How to think before you build
 

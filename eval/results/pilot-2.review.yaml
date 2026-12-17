@@ -1,0 +1,188 @@
+# Blind review sheet. For each entry set final_grade to correct, partial, or wrong.
+# Rules: correct = every must_mention item present and nothing in check_not_claimed
+# asserted as true; partial = at least half, nothing claimed; otherwise wrong.
+# 'manual' items need your judgment. Arms are hidden on purpose.
+- key: 02ed255f17
+  question_id: T4-02
+  question: Who calls PaymentService.Charge, and where is the server side implemented?
+  expected: Only the checkout service calls it, in chargeCard. The server side is ChargeServiceHandler
+    in the Node payment service's server.js, which delegates to the charge function in charge.js.
+  must_mention:
+    src/checkoutservice/main.go:chargeCard: missing
+    src/paymentservice/server.js:ChargeServiceHandler: found
+    src/paymentservice/charge.js: found
+  check_not_claimed:
+  - frontend calls PaymentService directly
+  run_error: null
+  answer: '**Caller:** The only hand-written caller I found is the checkout service.
+
+    - `src/checkoutservice/main.go:377` is in the checkout service''s order-placement code. I didn''t
+    read the enclosing function name. It calls `pb.NewPaymentServiceClient(cs.paymentSvcConn).Charge(ctx,
+    &pb.ChargeRequest{...})`.
+
+    - It uses the generated client from `src/checkoutservice/genproto/demo_grpc.pb.go`. The relevant symbols
+    there are `paymentServiceClient.Charge` and `PaymentService_Charge_FullMethodName`, which is `/hipstershop.PaymentService/Charge`.
+
+
+    **Server implementation:** It''s in the Node.js payment service.
+
+    - `src/paymentservice/server.js` has the static method `HipsterShopServer.ChargeServiceHandler(call,
+    callback)`. It logs the request, calls `charge(call.request)`, and returns the result through the
+    callback.
+
+    - `loadAllProtos` registers that handler with `this.server.addService(hipsterShopPackage.PaymentService.service,
+    { charge: ... })` (line 91).
+
+    - `listen()` binds the gRPC server.
+
+    - The `charge` function that does the work is imported into `server.js`. I didn''t open its file,
+    which is probably `src/paymentservice/charge.js`.
+
+
+    **Contract and other references:**
+
+    - The RPC is defined as `rpc Charge(ChargeRequest) returns (ChargeResponse)` in `src/currencyservice/proto/demo.proto:176`.
+    That is just where this copy of the proto sits. Other services keep their own copies.
+
+    - Other services (shipping, email, recommendation, product catalog) contain generated Charge stubs
+    in `genproto/` or `demo_pb2_grpc.py`. These are generated code only. Nothing in them calls Charge.
+
+    - `helm-chart/templates/paymentservice.yaml:182` lists `/hipstershop.PaymentService/Charge` in what
+    looks like a policy or allow-list. I didn''t read the surrounding context.
+
+
+    **Uncertainty:** My search matched `.Charge(`, `.charge(` and the client and stub constructors, outside
+    generated files. It found only the checkout call. A caller that builds the request some other way,
+    such as a load generator or a frontend that uses a different pattern, could be missed.'
+  suggested: partial
+  coverage: 2/3 automatic found, 0 manual
+  final_grade: ''
+  notes: ''
+- key: 25985bf6d0
+  question_id: T1-01
+  question: Where is the currency conversion function implemented?
+  expected: The gRPC handler `convert` in the Node currency service, registered on the server in `main`.
+  must_mention:
+    src/currencyservice/server.js:convert: found
+  check_not_claimed:
+  - src/checkoutservice/main.go:convertCurrency is the implementation (it is a client wrapper)
+  - src/frontend/rpc.go:convertCurrency is the implementation (it is a client wrapper)
+  run_error: null
+  answer: 'Currency conversion is implemented in the currency service, in `src/currencyservice/server.js`.
+
+
+    - **`convert(call, callback)`** (line 138) is the gRPC handler. It converts the amount from the source
+    currency to EUR, then from EUR to the target currency. It uses the rates the service loads. The comments
+    at lines 143 and 152 mark the two steps.
+
+    - **`_carry(amount)`** (line 117) is a helper that carries overflow between the whole and fractional
+    parts of the amount.
+
+    - **Registration:** line 185 registers it with `server.addService(shopProto.CurrencyService.service,
+    {getSupportedCurrencies, convert})`.
+
+
+    The RPC is defined in `protos/demo.proto`. Copies of that file are in `src/currencyservice/proto/demo.proto`
+    and in other services.
+
+
+    Other code calls this handler but doesn''t do the conversion itself:
+
+    - `src/frontend/rpc.go` and `src/frontend/handlers.go` call the currency service from the frontend.
+
+    - `src/checkoutservice/main.go` calls it during checkout.
+
+    - `src/currencyservice/client.js` is a test client.
+
+    - `src/frontend/money/money.go` and `src/checkoutservice/money/money.go` hold Money arithmetic helpers.
+    These add, subtract and multiply amounts, but they don''t convert between currencies.
+
+
+    I only checked the grep matches and the lines of `server.js` shown above. I didn''t read the rest
+    of `server.js`, so I haven''t confirmed where the rate data is loaded from.'
+  suggested: correct
+  coverage: 1/1 automatic found, 0 manual
+  final_grade: ''
+  notes: ''
+- key: 29e89e7e34
+  question_id: T4-02
+  question: Who calls PaymentService.Charge, and where is the server side implemented?
+  expected: Only the checkout service calls it, in chargeCard. The server side is ChargeServiceHandler
+    in the Node payment service's server.js, which delegates to the charge function in charge.js.
+  must_mention:
+    src/checkoutservice/main.go:chargeCard: missing
+    src/paymentservice/server.js:ChargeServiceHandler: found
+    src/paymentservice/charge.js: found
+  check_not_claimed:
+  - frontend calls PaymentService directly
+  run_error: null
+  answer: '**Caller:** There is one real caller, in the checkout service.
+
+    - `src/checkoutservice/main.go:377` calls `pb.NewPaymentServiceClient(cs.paymentSvcConn).Charge(ctx,
+    &pb.ChargeRequest{...})`. It sits inside the checkout service''s order flow. I didn''t read the enclosing
+    function, so I haven''t named it. It is probably the charge-card helper used by `PlaceOrder`, but
+    that is a guess.
+
+    - The generated client stub is `paymentServiceClient.Charge` in `src/checkoutservice/genproto/demo_grpc.pb.go:792`.
+
+    - I found no other non-generated call sites in `src`, but I only searched with grep and the graph.
+    A caller that builds the method path dynamically would be missed.
+
+
+    **Server side:** The server is the Node.js payment service.
+
+    - `src/paymentservice/server.js` defines `HipsterShopServer.ChargeServiceHandler` (line 41). It logs
+    the request, calls `charge(call.request)` and returns the result through the callback.
+
+    - `loadAllProtos` (around line 88) registers the handler with `server.addService(hipsterShopPackage.PaymentService.service,
+    { charge: ... })`.
+
+    - `listen()` binds the server to `[::]:${port}`.
+
+    - The actual charge logic is in `charge`, imported from `./charge` (`src/paymentservice/charge.js`).
+    I didn''t open that file.
+
+
+    **Contract and generated code:**
+
+    - The RPC is declared as `rpc Charge(ChargeRequest) returns (ChargeResponse)` in `src/paymentservice/proto/demo.proto:176`.
+    Copies of the proto sit in other services, such as `src/currencyservice/proto/demo.proto` and `src/adservice/src/main/proto/demo.proto`.
+
+    - Other services contain generated `PaymentService` stubs that nothing calls. These include `src/frontend/genproto`,
+    `src/shippingservice/genproto`, `src/productcatalogservice/genproto`, `src/emailservice/demo_pb2_grpc.py`
+    and `src/recommendationservice/demo_pb2_grpc.py`.
+
+    - `UnimplementedPaymentServiceServer.Charge` in the Go `genproto` files and `PaymentServiceServicer.Charge`
+    in the Python `demo_pb2_grpc.py` files are generated server stubs. They are not the real server.'
+  suggested: partial
+  coverage: 2/3 automatic found, 0 manual
+  final_grade: ''
+  notes: ''
+- key: 95ab4d3694
+  question_id: T1-01
+  question: Where is the currency conversion function implemented?
+  expected: The gRPC handler `convert` in the Node currency service, registered on the server in `main`.
+  must_mention:
+    src/currencyservice/server.js:convert: found
+  check_not_claimed:
+  - src/checkoutservice/main.go:convertCurrency is the implementation (it is a client wrapper)
+  - src/frontend/rpc.go:convertCurrency is the implementation (it is a client wrapper)
+  run_error: null
+  answer: "The currency conversion is implemented in the currency service, in `src/currencyservice/server.js`.\n\
+    \n- **Main implementation:** `convert()` at `src/currencyservice/server.js:138` is the gRPC handler\
+    \ that converts a `CurrencyConversionRequest`. It uses these helpers in the same file:\n  - `_getCurrencyData()`\
+    \ at line 109 loads the rate data.\n  - `_carry()` at line 117 handles carrying between the units\
+    \ and nanos parts of a money amount.\n  - `getSupportedCurrencies()` at line 128 lists the currencies\
+    \ the service supports.\n  - `main()` at line 182 registers the handlers.\n- **Rate data:** the graph\
+    \ lists a `src_currencyservice_data_currency_conversion` node. This is presumably the conversion-rates\
+    \ data file, but I didn't open it.\n- **Callers:** `.convertCurrency()` at `src/checkoutservice/main.go:366`\
+    \ is a client wrapper in the checkout service. It calls the currency service and doesn't do the conversion\
+    \ itself.\n- **Message types:** `CurrencyConversionRequest` and `Money` are generated protobuf types\
+    \ in `src/checkoutservice/genproto/demo.pb.go`. Other services probably have their own generated copies.\n\
+    \nI relied on the graph's node locations and didn't read the source, so I haven't confirmed the details\
+    \ of `convert()`'s body. Other services, such as the frontend, may also call the currency service.\
+    \ I didn't check that."
+  suggested: correct
+  coverage: 1/1 automatic found, 0 manual
+  final_grade: ''
+  notes: ''

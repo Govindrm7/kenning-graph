@@ -101,6 +101,14 @@ def build_report(
                 f"| {_fmt_mean(cell.wall, 1)} | {cell.errors} |"
             )
 
+    violations = [
+        f"- {r['question_id']} {r['arm']} r{r.get('repeat')}: {v}"
+        for r in records
+        for v in r.get("isolation_violations") or []
+    ]
+    lines += ["", "## Isolation check", ""]
+    lines += violations or ["No violations seen in any session's init event."]
+
     lines += ["", "## Regressions", ""]
     regressions = []
     for qid in sorted({q for q, _ in per_question}):

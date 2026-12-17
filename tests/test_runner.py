@@ -20,7 +20,15 @@ from kenning.evaluation.runner import (
 from kenning.evaluation.workspace import ARMS, DISALLOWED_TOOLS, build_workspace
 
 STREAM = [
-    json.dumps({"type": "system", "subtype": "init", "model": "claude-sonnet-5-5"}),
+    json.dumps(
+        {
+            "type": "system",
+            "subtype": "init",
+            "model": "claude-sonnet-5-5",
+            "tools": ["Read", "Grep", "Bash"],
+            "mcp_servers": [],
+        }
+    ),
     json.dumps(
         {
             "type": "assistant",
@@ -69,6 +77,7 @@ def test_build_command_keeps_every_isolation_flag() -> None:
     for flag in ("--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"):
         assert flag in cmd
     assert cmd[cmd.index("--setting-sources") + 1] == "project"
+    assert cmd[cmd.index("--tools") + 1] == "Read,Grep,Glob,Bash"
     assert cmd[cmd.index("--max-budget-usd") + 1] == "0.50"
     assert cmd[-len(DISALLOWED_TOOLS) :] == list(DISALLOWED_TOOLS)
     assert "Bash(graphify *)" not in cmd
@@ -153,3 +162,17 @@ def test_corrupt_results_line_names_file_and_line(tmp_path: Path) -> None:
     bad.write_text('{"ok": 1}\n{broken\n')
     with pytest.raises(ValueError, match=r"r\.jsonl:2"):
         load_records(bad)
+
+
+def test_isolation_violations_are_detected() -> None:
+    from kenning.evaluation.runner import ParsedStream, isolation_violations
+
+    clean = ParsedStream(session_tools=("Bash", "Grep", "Read"))
+    assert isolation_violations(ARMS["arm1"], clean) == []
+    leaky = ParsedStream(
+        session_tools=("Read", "mcp__graphify__query", "Edit"), session_mcp_servers=("graphify",)
+    )
+    problems = isolation_violations(ARMS["arm1"], leaky)
+    assert "MCP server loaded: graphify" in problems
+    assert "unexpected tool offered: Edit" in problems
+    assert any("Graphify visible in baseline" in p for p in problems)

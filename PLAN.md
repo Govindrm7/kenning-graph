@@ -2,7 +2,7 @@
 
 Name: **Kenning Graph** (a kenning names a thing by its connections; this project describes code by its edges)
 Team: Govind
-Status: Week 1 in progress
+Status: Phase 0 done (ceiling result); deciding next step (decision 0003)
 Last updated: December 2026
 
 ---
@@ -188,13 +188,13 @@ Each question needs a written ground-truth answer (file paths, symbols, services
 - [x] Run Graphify on Online Boutique (code only, offline); `GRAPH_REPORT.md` and `graph.html` generated
 - [x] Draft 20 questions with ground truth (`eval/questions.yaml`); needs a human review pass
 - [x] Build the eval harness (`kenning run / review / report`, see section 14)
-- [ ] Run Arm 1 and Arm 2; record results in `eval/results/` (waiting for owner approval of spend)
+- [x] Run Arm 1 and Arm 2; record results in `eval/results/` (run `phase0`, 120 runs)
 
 ### Week 2
-- [ ] Analyze results by tier: where does each arm fail?
+- [x] Analyze results by tier: baseline at ceiling, Graphify adds tokens without accuracy gain (`notes/phase0_results.md`)
 - [x] Read Graphify extractor code (ARCHITECTURE.md is not in the package; source reviewed instead)
 - [x] Confirm what open-source Graphify does for cross-service edges: nothing protocol aware (`notes/graphify_findings.md`)
-- [x] Sample 50 `INFERRED` edges and check them (first pass 64% precision; owner spot check pending)
+- [x] Sample 50 `INFERRED` edges and check them (64% precision; verdicts accepted by owner)
 - [ ] Decide: contribute to Graphify or build our own layer (preliminary recommendation: both, see section 14; final call after Phase 0 results)
 
 ### Weeks 3 to 4
@@ -286,6 +286,12 @@ Design commitments: content addressed per-file facts (branches share storage), a
 ## 14. Progress log
 
 Newest first. Each entry: date, task, result, files.
+
+- 2026-12-16: **Phase 0 complete: ceiling result, rethink point.** Run `phase0` (120 runs, 0 errors, 0 isolation violations, about 23 min). Scores Arm 1 vs Arm 2: Tier 1 1.00 vs 1.00, Tier 2 0.87 vs 0.93, Tier 3 1.00 vs 1.00, Tier 4 0.90 vs 0.93 (noise level). Arm 2 used 17% to 46% more tokens. 7 of 8 non-correct grades came from the strict symbol rule, not real errors. Blind graders found one ground truth error (T2-02, frontend card check); fixed openly with a `revised` note and all 6 entries regraded. Conclusion: Online Boutique is too small to show agents getting lost, so Phase 2 cannot be measured on it. This triggers section 10 ("stop and rethink"). Proposal: decision 0003 (larger target such as OpenTelemetry Demo, questions calibrated against the baseline, efficiency as a headline metric, softer symbol rule, optional Haiku side check). Grades are a first pass by four blind grader agents; owner spot check pending. Files: `notes/phase0_results.md`, `notes/decisions/0003-phase0-pivot.md`, `notes/decisions/0002-grpc-boundary-extractor.md` (on hold), `eval/results/phase0.*`, `eval/questions.yaml`.
+
+- 2026-12-16: **Pilot runs (2 questions x 2 arms) and harness fixes.** Pilot 1 worked end to end but showed both arms were offered about 15 unrelated host tools (Artifact, CronCreate, SendMessage and others). Fix: `--tools Read,Grep,Glob,Bash` for every arm, plus a check on each session's init event that flags any extra tool, any MCP server, or Graphify in Arm 1. Pilot 2: all 4 sessions saw exactly the 4 tools, 0 isolation violations, 9 to 15 s and 1 to 3 tool calls per run; Arm 2 used `graphify` commands. Grader verified against the raw answers (T4-02 answers cite `main.go:377` but not `chargeCard`, so automatic grade is partial). Pilot results are kept in `eval/results/pilot-*` but are not part of Phase 0 numbers, since the setup changed between pilots. Full run `phase0` (20 questions x 2 arms x 3 repeats) started.
+
+- 2026-12-16: **Owner decisions.** (1) Eval runs use the owner's Claude Code subscription (claude.ai login, no API key), so runs count against plan usage limits, not a separate bill; dollar figures in results are estimates reported by the CLI. Runs are spread out if limits are reached; interrupted runs resume. (2) ripgrep installed (16.0.0) so Graphify's `callers` cross check works in Arm 2. (3) Edge audit verdicts and the 20 questions accepted after spot check. (4) LSP for Arm 1 deferred to later. Commit `7262246` pushed by owner.
 
 - 2026-12-16: **Week 2 research done early (free).** Open-source Graphify has no protocol aware cross-service stitching; `cross_repo_*` passes link type names only during `merge-graphs`. INFERRED edge precision: 64% in a 50 edge sample; exact count shows at least 354 of 769 INFERRED edges (46%) are wrong, all from one cause in `go_dispatch.py` (client interfaces matched across vendored packages). Kill rule check: precision far below 90%, so Phase 3 stays. Preliminary recommendation for the section 6 decision: contribute two small fixes upstream (cross-package Go dispatch, generated protobuf handling) and build cross-service stitching as Kenning's own layer. Files: `notes/graphify_findings.md`, `notes/edge_audit/inferred-50.yaml`, `notes/upstream/go-dispatch-cross-package.md`, `src/kenning/edge_audit.py` (`kenning audit sample | summary`).
 

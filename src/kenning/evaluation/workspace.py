@@ -48,6 +48,9 @@ READ_ONLY_TOOLS = (
     "Bash(tail *)",
     "Bash(wc *)",
 )
+# The exact built in tools every arm gets (passed with --tools). Anything else offered in a
+# session is an isolation violation.
+BASE_TOOLS = ("Read", "Grep", "Glob", "Bash")
 # Denied in every arm: nothing may change files or reach the network, and subagents are off so
 # tool calls and tokens are counted in one place.
 DISALLOWED_TOOLS = ("Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Task")

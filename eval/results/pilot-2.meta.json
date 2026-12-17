@@ -1,0 +1,11 @@
+{
+  "claude_version": "2.1.295 (Claude Code)",
+  "graphify_version": "graphify 0.9.130",
+  "kenning_version": "0.0.1",
+  "max_budget_usd": 2.0,
+  "model": "claude-sonnet-5-5",
+  "prompt_version": "c190f276a495",
+  "run_id": "pilot-2",
+  "target_commit": "bf5eb8237cf98aa42c3c94fd331c038738843646",
+  "target_repo": "https://github.com/GoogleCloudPlatform/microservices-demo"
+}

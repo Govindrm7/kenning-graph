@@ -22,7 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from kenning.evaluation.questions import Question
-from kenning.evaluation.workspace import DISALLOWED_TOOLS, Arm, Workspace, preflight
+from kenning.evaluation.workspace import (
+    BASE_TOOLS,
+    DISALLOWED_TOOLS,
+    Arm,
+    Workspace,
+    preflight,
+)
 
 PROMPT_TEMPLATE = """You are answering a question about the codebase in the current directory.
 Do not modify any files. Investigate as needed, then answer.
@@ -58,6 +64,9 @@ def build_command(*, prompt: str, arm: Arm, model: str, max_budget_usd: float) -
         # Skills off for every arm. Arm 2 still gets Graphify's CLAUDE.md rules and hooks.
         "--disable-slash-commands",
         "--no-session-persistence",
+        # Exactly these built in tools, nothing else from the host environment.
+        "--tools",
+        ",".join(BASE_TOOLS),
         "--max-budget-usd",
         f"{max_budget_usd:.2f}",
         "--allowedTools",
@@ -80,6 +89,8 @@ class ParsedStream:
     num_turns: int | None = None
     duration_ms: int | None = None
     session_model: str | None = None
+    session_tools: tuple[str, ...] = ()
+    session_mcp_servers: tuple[str, ...] = ()
     malformed_lines: int = 0
     saw_result: bool = False
 
@@ -105,6 +116,13 @@ def parse_stream(lines: Iterable[str]) -> ParsedStream:
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
             parsed.session_model = event.get("model")
+            parsed.session_tools = tuple(sorted(str(t) for t in event.get("tools") or []))
+            parsed.session_mcp_servers = tuple(
+                sorted(
+                    str(m.get("name", m)) if isinstance(m, dict) else str(m)
+                    for m in event.get("mcp_servers") or []
+                )
+            )
         elif kind == "assistant":
             content = (event.get("message") or {}).get("content") or []
             for block in content:
@@ -166,9 +184,28 @@ class RunRecord:
     cost_usd: float | None
     num_turns: int | None
     session_model: str | None
+    session_tools: list[str]
+    session_mcp_servers: list[str]
+    isolation_violations: list[str]
     malformed_lines: int
     prompt: str
     meta: dict[str, Any]
+
+
+def isolation_violations(arm: Arm, parsed: ParsedStream) -> list[str]:
+    """Problems seen in the session's own init event. Observed, not assumed from our flags."""
+    problems = [f"MCP server loaded: {name}" for name in parsed.session_mcp_servers]
+    problems += [f"MCP tool available: {t}" for t in parsed.session_tools if t.startswith("mcp__")]
+    if not arm.uses_graphify:
+        problems += [
+            f"Graphify visible in baseline: {t}"
+            for t in parsed.session_tools
+            if "graphify" in t.lower()
+        ]
+    for tool in parsed.session_tools:
+        if tool not in BASE_TOOLS and not tool.startswith("mcp__"):
+            problems.append(f"unexpected tool offered: {tool}")
+    return problems
 
 
 def record_key(run_id: str, question_id: str, arm: str, repeat: int) -> str:
@@ -240,6 +277,9 @@ def run_question(
         cost_usd=parsed.cost_usd,
         num_turns=parsed.num_turns,
         session_model=parsed.session_model,
+        session_tools=list(parsed.session_tools),
+        session_mcp_servers=list(parsed.session_mcp_servers),
+        isolation_violations=isolation_violations(workspace.arm, parsed),
         malformed_lines=parsed.malformed_lines,
         prompt=prompt,
         meta=asdict(meta),

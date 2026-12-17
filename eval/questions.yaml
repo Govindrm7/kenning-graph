@@ -123,7 +123,7 @@ questions:
     tier: 2
     question: "Where is credit card validation done, and what does it reject?"
     ground_truth:
-      summary: "The payment service charge function validates the number with simple-card-validator, accepts only VISA and MasterCard, and rejects expired cards, throwing InvalidCreditCard, UnacceptedCreditCard, or ExpiredCreditCard."
+      summary: "The payment service charge function validates the number with simple-card-validator, accepts only VISA and MasterCard, and rejects expired cards, throwing InvalidCreditCard, UnacceptedCreditCard, or ExpiredCreditCard. The frontend also checks the number format first (go-playground `credit_card` rule on PlaceOrderPayload.CcNumber)."
       must_mention:
         - src/paymentservice/charge.js
         - InvalidCreditCard
@@ -131,11 +131,13 @@ questions:
         - ExpiredCreditCard
       nice_to_mention:
         - "only visa and mastercard accepted"
+        - "frontend format check: CcNumber `validate:\"required,credit_card\"` in src/frontend/validator/validator.go"
       must_not_claim:
-        - "checkout or frontend validates the card number"
+        - "checkout validates the card number"
     why_hard: "Concept search: the word 'validation' does not appear as a function name."
-    verified_by: "read src/paymentservice/charge.js lines 30 to 80"
-    revised: []
+    verified_by: "read src/paymentservice/charge.js lines 30 to 80; src/frontend/validator/validator.go line 49"
+    revised:
+      - "2026-12-16: ground truth was wrong. It said the frontend does not validate the card number, but src/frontend/validator/validator.go:49 tags CcNumber with required,credit_card (a checksum format check). Found by blind graders during run phase0; all 6 T2-02 answers (both arms) were right. Removed 'frontend' from must_not_claim, added it to summary and nice_to_mention, regraded all 6 entries."
 
   - id: T2-03
     tier: 2
