@@ -31,10 +31,14 @@ class Rule:
     dir_only: bool
     covers_contents: bool  # a matching folder covers its files (false for trailing `*`)
 
-    def matches(self, path: str) -> bool:
-        """True if the rule covers path, directly or through a parent folder."""
+    def matches(self, path: str, gitignore_reading: bool = False) -> bool:
+        """True if the rule covers path, directly or through a parent folder.
+
+        gitignore_reading lets trailing `*` folder matches cover contents too, as plain gitignore
+        would. GitHub documents the stricter reading; both are reported when they disagree.
+        """
         parts = path.strip("/").split("/")
-        if self.dir_only or self.covers_contents:
+        if self.dir_only or self.covers_contents or gitignore_reading:
             for depth in range(1, len(parts)):
                 if self.regex.fullmatch("/".join(parts[:depth])):
                     return True
@@ -47,17 +51,25 @@ class Ownership:
     owners: tuple[str, ...]  # empty: unowned (no rule, or a rule without owners)
     deciding_rule: Rule | None
     overridden: tuple[Rule, ...]  # earlier rules that also match, in file order
+    # Owners under the plain gitignore reading, when it disagrees with GitHub's documented one.
+    ambiguous_owners: tuple[str, ...] | None = None
 
     def explain(self) -> str:
         if self.deciding_rule is None:
-            return f"{self.path}: no CODEOWNERS rule matches; unowned"
+            return f"{self.path}: no CODEOWNERS rule matches; unowned" + self._ambiguity_note()
         rule = self.deciding_rule
         who = " ".join(self.owners) or "nobody (rule lists no owners)"
         text = f"{self.path}: {who} (line {rule.line}: {rule.pattern})"
         if self.overridden:
             earlier = ", ".join(f"line {r.line} {r.pattern}" for r in self.overridden)
             text += f"; overrides {earlier}"
-        return text
+        return text + self._ambiguity_note()
+
+    def _ambiguity_note(self) -> str:
+        if self.ambiguous_owners is None:
+            return ""
+        other = " ".join(self.ambiguous_owners) or "nobody"
+        return f" [ambiguous: a plain gitignore reading gives {other}]"
 
 
 def _translate(body: str) -> str:
@@ -119,10 +131,13 @@ def parse_codeowners(text: str) -> list[Rule]:
 
 def resolve(rules: list[Rule], path: str) -> Ownership:
     matching = [rule for rule in rules if rule.matches(path)]
+    loose = [rule for rule in rules if rule.matches(path, gitignore_reading=True)]
+    owners = matching[-1].owners if matching else ()
+    loose_owners = loose[-1].owners if loose else ()
+    ambiguous = loose_owners if loose_owners != owners else None
     if not matching:
-        return Ownership(path, (), None, ())
-    deciding = matching[-1]
-    return Ownership(path, deciding.owners, deciding, tuple(matching[:-1]))
+        return Ownership(path, (), None, (), ambiguous)
+    return Ownership(path, owners, matching[-1], tuple(matching[:-1]), ambiguous)
 
 
 def load_rules(repo_root: Path) -> list[Rule]:

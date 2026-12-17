@@ -83,3 +83,13 @@ def test_load_rules_prefers_dot_github(tmp_path: Path) -> None:
     (tmp_path / "CODEOWNERS").write_text("* @from-root\n")
     assert resolve(load_rules(tmp_path), "a.txt").owners == ("@from-github-dir",)
     assert load_rules(tmp_path / "missing") == []
+
+
+def test_trailing_wildcard_folder_is_reported_as_ambiguous() -> None:
+    # Shape of Grafana's /devenv/docker/blocks/elastic* rule (20 files disagree at 7b66d77d).
+    rules = parse_codeowners("/blocks/elastic* @ds\n")
+    result = resolve(rules, "blocks/elastic/docker-compose.yaml")
+    assert result.owners == ()
+    assert result.ambiguous_owners == ("@ds",)
+    assert "ambiguous" in result.explain()
+    assert resolve(rules, "blocks/elastic.yaml").ambiguous_owners is None

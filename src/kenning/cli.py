@@ -176,7 +176,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     max_spend = len(plan) * args.budget
     print(
         f"run {run_id}: {len(plan)} runs to do ({len(done)} already done), model {args.model}, "
-        f"max spend ${max_spend:.2f} (budget ${args.budget:.2f} per run)"
+        f"max spend ${max_spend:.2f} (budget ${args.budget:.2f} per run)",
+        flush=True,
     )
     if not plan:
         return 0
@@ -231,7 +232,10 @@ def cmd_run(args: argparse.Namespace) -> int:
                     max_budget_usd=args.budget,
                 )
                 shown = " ".join(c if c != cmd[2] else '"<prompt>"' for c in cmd)
-                print(f"[{index}/{len(plan)}] {question.id} {arm.name} r{repeat}: ok -> {shown}")
+                print(
+                    f"[{index}/{len(plan)}] {question.id} {arm.name} r{repeat}: ok -> {shown}",
+                    flush=True,
+                )
                 continue
             record = run_question(
                 question=question,
@@ -245,7 +249,8 @@ def cmd_run(args: argparse.Namespace) -> int:
             cost = f"${record.cost_usd:.3f}" if record.cost_usd is not None else "$?"
             print(
                 f"[{index}/{len(plan)}] {question.id} {arm.name} r{repeat}: {status}, "
-                f"{record.tool_call_total} tool calls, {record.wall_seconds}s, {cost}"
+                f"{record.tool_call_total} tool calls, {record.wall_seconds}s, {cost}",
+                flush=True,
             )
         finally:
             if not args.keep_workspaces:
