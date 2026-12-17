@@ -108,16 +108,36 @@ def check_item(item: str, answer: str) -> ItemCheck:
     return ItemCheck(item, "found" if hit else "missing")
 
 
-def cited_files(answer: str, known_files: frozenset[str] | None = None) -> set[str]:
-    """Repo paths cited in an answer; with known_files, only paths that really exist."""
+def _mentions_root_file(answer: str, name: str) -> bool:
+    """A file at the repo root (no folder), such as .env or compose.yaml, named in the answer."""
+    return re.search(rf"(?<![\w./-]){re.escape(name)}(?![\w/-])", answer) is not None
+
+
+def cited_files(
+    answer: str,
+    known_files: frozenset[str] | None = None,
+    root_candidates: tuple[str, ...] = (),
+) -> set[str]:
+    """Repo paths cited in an answer; with known_files, only paths that really exist.
+
+    PATH_REF needs at least one folder, so files at the repo root are matched by name: every
+    root file in known_files, or root_candidates when the file list is unknown.
+    """
     paths = {m.group("path").removeprefix("./") for m in PATH_REF.finditer(answer)}
-    return paths & known_files if known_files is not None else paths
+    if known_files is not None:
+        paths &= known_files
+        roots = tuple(f for f in known_files if "/" not in f)
+    else:
+        roots = root_candidates
+    paths |= {name for name in roots if _mentions_root_file(answer, name)}
+    return paths
 
 
 def score_files(
     expected: tuple[str, ...], answer: str, known_files: frozenset[str] | None = None
 ) -> FileScore:
-    cited = cited_files(answer, known_files)
+    root_expected = tuple(f for f in expected if "/" not in f)
+    cited = cited_files(answer, known_files, root_expected)
     return FileScore(expected=len(set(expected)), cited=len(cited), hits=len(cited & set(expected)))
 
 

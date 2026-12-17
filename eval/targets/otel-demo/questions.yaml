@@ -105,6 +105,7 @@ questions:
         - src/email/email_server.rb:send_email
         - src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:getProductsFromLeakyCache
         - src/cart/src/cartstore/ValkeyMemoryPressure.cs:ReconcileAsync
+        - "src/ad/src/main/java/oteldemo/problempattern/GarbageCollectionTrigger.java:doExecute or adManualGc"
       nice_to_mention:
         - "src/ad/src/main/java/oteldemo/problempattern/GarbageCollectionTrigger.java:doExecute for adManualGc"
         - "emailMemoryLeak variants 1x to 10000x; even 1x leaks because deliveries are cleared only when the multiplier is below 1"
@@ -113,7 +114,8 @@ questions:
         - "recommendationCacheFailure makes the recommendation service return errors (it only grows memory)"
     why_hard: "Concept search across Ruby, Java and C#; flag names do not all contain the word memory."
     verified_by: "grep each flag name repo wide; read src/email/email_server.rb lines 80 to 108; RecommendationService.java lines 124 to 146; src/cart/src/cartstore/ValkeyMemoryPressure.cs lines 19 to 96; GarbageCollectionTrigger.java lines 43 to 65"
-    revised: []
+    revised:
+      - "2026-12-16 (calibration, before freeze): the summary named four memory flags but must_mention required three; added the ad service's adManualGc (GarbageCollectionTrigger.doExecute). Found by the blind grader."
 
   - id: T2-03
     tier: 2

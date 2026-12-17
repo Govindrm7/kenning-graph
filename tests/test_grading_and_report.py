@@ -131,3 +131,17 @@ def test_tier6_auto_grade_uses_f1() -> None:
     assert auto_grade(question, "a/x.go and a/y.go").suggested == "correct"
     assert auto_grade(question, "only a/x.go").suggested == "partial"
     assert auto_grade(question, "no idea").suggested == "wrong"
+
+
+def test_root_level_files_are_counted() -> None:
+    from kenning.evaluation.grading import score_files
+
+    # Regression: .env and compose.yaml have no folder, so the path matcher alone missed them.
+    answer = "`.env:140` sets it, `compose.yaml:144` passes it, and src/checkout/main.go reads it."
+    expected = (".env", "compose.yaml", "src/checkout/main.go")
+    known = frozenset({*expected, ".envrc", "compose.full.yaml", "Makefile"})
+    assert score_files(expected, answer, known).f1 == pytest.approx(1.0)
+    assert score_files(expected, answer, None).f1 == pytest.approx(1.0)
+    # Look alike names do not count: .envrc is not .env, compose.full.yaml is not compose.yaml.
+    tricky = "see .envrc and compose.full.yaml"
+    assert score_files((".env", "compose.yaml"), tricky, known).hits == 0

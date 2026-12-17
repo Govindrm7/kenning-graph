@@ -1,0 +1,1641 @@
+# Blind review sheet. For each entry set final_grade to correct, partial, or wrong.
+# Rules: correct = every must_mention item present and nothing in check_not_claimed
+# asserted as true; partial = at least half, nothing claimed; otherwise wrong.
+# 'manual' items need your judgment. Arms are hidden on purpose.
+# First pass grades by a blind grader agent, 2026-12-16; adjustments for the scorer fix and the T2-02 key are noted per entry.
+- key: 04af741b66
+  question_id: T4-05
+  question: If I turn cartFailure up to 100%, which user flows break?
+  expected: Only EmptyCart is affected. CartService.EmptyCart reads cartFailure and, with that probability,
+    uses a second ValkeyCartStore pointed at badhost:1234, which throws FailedPrecondition. AddItem and
+    GetCart always use the real store. Checkout calls EmptyCart after shipping and discards the error,
+    so orders still succeed but the cart is not emptied afterwards. The frontend Empty cart button (DELETE
+    /api/cart) fails with a 500, and so does the agent's empty_cart tool, which calls the same route.
+  must_mention:
+    src/cart/src/services/CartService.cs:EmptyCart: found
+    badhost:1234 store wired in src/cart/src/Program.cs: found
+    checkout ignores the EmptyCart error, so orders still succeed but the cart stays full: found
+    src/frontend/pages/api/cart.ts: found
+  check_not_claimed:
+  - placing an order fails
+  - adding items or viewing the cart fails
+  run_error: null
+  answer: "With `cartFailure` at 100%, only the \"empty cart\" operation breaks. Adding items, viewing\
+    \ the cart and placing an order all still work. I haven't run it. This comes from reading the code.\n\
+    \n**Where the flag is used**\n- `src/flagd/demo.flagd.json` defines `cartFailure` with a `\"100%\"\
+    : 1` variant. The description is \"Fail cart service n% of the time\".\n- The only code that reads\
+    \ it is `CartService.EmptyCart` in `src/cart/src/services/CartService.cs`.\n  - It reads the flag\
+    \ with `GetDoubleValueAsync(\"cartFailure\", 0)`.\n  - It then checks `Random.Shared.NextDouble()\
+    \ < cartFailureRate`.\n  - At rate 1 the check is always true, because `NextDouble()` returns less\
+    \ than 1.\n  - Every call is routed to `_badCartStore.EmptyCartAsync`.\n- `src/cart/src/Program.cs`\
+    \ builds that bad store as `new ValkeyCartStore(..., \"badhost:1234\", ...)`.\n- `ValkeyCartStore.EmptyCartAsync`\
+    \ (`src/cart/src/cartstore/ValkeyCartStore.cs`) can't reach that host. It catches the failure and\
+    \ throws `RpcException(StatusCode.FailedPrecondition, \"Can't access cart storage...\")`.\n- `AddItem`\
+    \ and `GetCart` in `CartService.cs` never read the flag. They always use the healthy `_cartStore`.\n\
+    \n**Flows that break**\n1. **The \"Empty Cart\" button on the cart page.** The call path is:\n   -\
+    \ `src/frontend/components/Cart/CartDetail.tsx` (`EmptyCartButton`)\n   - `emptyCart` in `src/frontend/providers/Cart.provider.tsx`\n\
+    \   - `ApiGateway.emptyCart`\n   - the `DELETE` branch in `src/frontend/pages/api/cart.ts`\n   - `CartGateway.emptyCart`\
+    \ in `src/frontend/gateways/rpc/Cart.gateway.ts`\n\n   The gRPC error rejects the promise. The `DELETE`\
+    \ branch has no try/catch, so the handler throws. `InstrumentationMiddleware` may wrap it, and I didn't\
+    \ check what it does with the error. The user would most likely see a 500 and the cart stays full.\n\
+    \n**Flows that degrade without an error**\n2. **Checkout.**\n   - `PlaceOrder` in `src/checkout/main.go`\
+    \ calls `cs.emptyUserCart(...)` after payment, shipping and the confirmation steps. It discards the\
+    \ result: `_ = cs.emptyUserCart(ctx, req.UserId)`.\n   - The order therefore succeeds and the user\
+    \ sees the confirmation page.\n   - The cart is not emptied, so the purchased items stay in it.\n\
+    \   - The failure shows up only as an error span in the `cart` service and in the `checkout` service's\
+    \ `emptyUserCart` call.\n   - If the frontend refetches the cart after an order, the user would see\
+    \ the old items. I didn't confirm that in the frontend.\n\n**Flows that keep working**\n- Browsing\
+    \ products, adding to the cart (`AddItem`), viewing the cart (`GetCart`) and the checkout steps before\
+    \ the cart is emptied.\n- The load generator's normal browse and checkout tasks. I didn't read it,\
+    \ so I'm inferring this from the paths above.\n\n**Uncertain**\n- I didn't check how the frontend\
+    \ shows the `DELETE` failure to the user, or whether the checkout confirmation page refetches the\
+    \ cart.\n- I didn't check other callers such as the agent service. A grep of `src/checkout`, `src/frontend`\
+    \ and `src/cart` found only the two `EmptyCart` callers above.\n- Whether the bad store's connection\
+    \ to `badhost:1234` fails at construction or lazily is unclear to me. If it threw at startup, the\
+    \ whole cart service would fail, not only `EmptyCart`. Since the flag is meant to fail only some calls,\
+    \ I assume the connection is lazy and retried through `EnsureRedisConnected`."
+  suggested: correct
+  coverage: 4/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 07e896d81a
+  question_id: T4-06
+  question: What happens across the system when productCatalogLockContention is turned on?
+  expected: 'A background loop in product-catalog checks the flag every 10 seconds and, when on, opens
+    a transaction that runs LOCK TABLE catalog.products IN ACCESS EXCLUSIVE MODE and holds it for 30 seconds.
+    Every product query (ListProducts, GetProduct, SearchProducts) blocks during that window and is logged
+    as a slow query. Callers feel it differently: recommendation''s ListProducts call has a 2000 ms deadline,
+    so recommendations fail fast and the frontend /api/recommendations returns 500; checkout''s GetProduct
+    calls and the frontend product, cart and home pages have no deadline, so they hang until the lock
+    is released. accounting is not blocked because it writes to the accounting schema, not catalog.products.'
+  must_mention:
+    src/product-catalog/main.go:triggerLockContentionLoop: found
+    src/product-catalog/main.go:triggerLockContention: found
+    ACCESS EXCLUSIVE lock on catalog.products held for 30 seconds: manual
+    recommendation fails fast because of its 2000 ms catalog deadline: manual
+    checkout and frontend product calls wait (no deadline): manual
+  check_not_claimed:
+  - accounting writes are blocked
+  - product-catalog returns an error immediately
+  run_error: null
+  answer: 'When `productCatalogLockContention` is on, the product-catalog service locks its own products
+    table for 30 seconds at a time. Reads against that table stall and get logged as slow queries. I read
+    the code but didn''t run anything.
+
+
+    **Flag definition**
+
+    - `src/flagd/demo.flagd.json` defines `productCatalogLockContention` as a boolean with variants `off`
+    (false) and `on` (true). The default is `off`.
+
+    - `src/product-catalog/flags.json` and the generated `src/product-catalog/flags/flags_gen.go` (symbol
+    `ProductCatalogLockContention`) give the service a typed accessor. The code defaults it to false.
+
+
+    **What the service does** (`src/product-catalog/main.go`)
+
+    1. `main` starts `go triggerLockContentionLoop(ctx)`.
+
+    2. `triggerLockContentionLoop` runs a 10-second ticker. On each tick it evaluates the flag.
+
+    3. If the flag is on and an `atomic.Bool` guard (`locking`) isn''t already set, it starts a goroutine
+    that calls `triggerLockContention`. So only one lock holder runs at a time.
+
+    4. `triggerLockContention` opens a transaction with `db.BeginTx` and runs `LOCK TABLE catalog.products
+    IN ACCESS EXCLUSIVE MODE`. It logs "holding lock on catalog.products" with `demo.product.lock_duration_ms`
+    set to 30000. It then holds the lock for 30 seconds, or until the context is cancelled, and rolls
+    back.
+
+    5. Once the lock is released, the guard clears. The next tick that still sees the flag on takes the
+    lock again. The result is repeated 30-second lockouts, roughly 10 seconds apart.
+
+
+    **Effect on the rest of the system**
+
+    - An ACCESS EXCLUSIVE lock blocks every other query on `catalog.products`. That includes `ListProducts`,
+    `GetProduct` and `SearchProducts` in the same service.
+
+    - Those handlers time their DB calls and pass the elapsed time to `logSlowQuery`. If a query takes
+    longer than `slowQueryThreshold` (1s), it logs a warning: "slow query on catalog.products: <op> took
+    …". The warning carries `db.operation.name` and `db.collection.name`.
+
+    - Callers of product-catalog (frontend, recommendation and others) will see slow or hanging product
+    calls. The exact downstream effects aren''t confirmed from the files I read. A caller''s own timeout,
+    or a DB or driver timeout, could turn the stall into errors. I didn''t check either.
+
+
+    **Supporting pieces**
+
+    - `src/postgresql/init.sql` grants `UPDATE` on the catalog tables to `astronomy_user`. The comment
+    there says this is needed to take the ACCESS EXCLUSIVE lock for this flag.
+
+    - `telemetry-schema/attributes/product.yaml` defines `demo.product.lock_duration_ms`. `telemetry-schema/services/product_catalog.yaml`
+    references it.
+
+    - `CHANGELOG.md` mentions the flag was added in #3930.
+
+
+    **Uncertain**
+
+    - I didn''t check how the other services react, or whether the Postgres receiver or collector config
+    surfaces lock metrics. The grep for the flag name found no other consumers.
+
+    - If `FLAGD_PROTOCOL` or the flag provider isn''t working, the flag evaluates to false and nothing
+    happens.'
+  suggested: partial
+  coverage: 2/2 automatic found, 3 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Missing recommendation failing fast on its 2000 ms deadline and the
+    checkout/frontend no-deadline wait; answer lumps all callers as slow or hanging and says it did not
+    check.'
+- key: 095f4cf92a
+  question_id: T2-04
+  question: I set productCatalogFailure's defaultVariant to on in the flag file and nothing fails. Why?
+  expected: 'The flag has a targeting rule: if product_id equals OLJCESPC7Z return the second element
+    of targeting.if, else the third; both are ''off'' by default, so defaultVariant is never used. The
+    product catalog passes product_id in the evaluation context (checkProductFailure), so only GetProduct
+    for OLJCESPC7Z fails, and only after targeting.if[1] is set to on (which is what flagd-ui''s Storage.update_flag
+    and the Cypress test change).'
+  must_mention:
+    targeting rule on product_id == OLJCESPC7Z in src/flagd/demo.flagd.json: found
+    src/product-catalog/main.go:checkProductFailure: missing
+    only GetProduct for that one product fails: missing
+  check_not_claimed:
+  - every product catalog call fails when the flag is on
+  - ListProducts fails
+  run_error: null
+  answer: 'Changing `defaultVariant` to `"on"` very likely does nothing because the flag''s targeting
+    rule overrides it, and that rule returns `"off"` on both branches.
+
+
+    **The flag definition.** In `src/flagd/demo.flagd.json` (the `productCatalogFailure` entry, around
+    line 179), the flag has a `targeting` block:
+
+
+    ```json
+
+    "if": [ {"==": [{"var": "product_id"}, "OLJCESPC7Z"]}, "off", "off" ]
+
+    ```
+
+
+    flagd only uses `defaultVariant` when there is no targeting rule, or when the rule returns null or
+    no variant. This rule always returns `"off"`. If `product_id == "OLJCESPC7Z"` it returns `"off"`,
+    and otherwise it also returns `"off"`. So `defaultVariant` is never reached, and the flag evaluates
+    to `false` for every product.
+
+
+    **How the service reads it.** `src/product-catalog/main.go:471` evaluates `flags.ProductCatalogFailure.Value(ctx,
+    openfeature.NewTargetlessEvaluationContext(map[string]any{"product_id": id}))`. The generated accessor
+    is in `src/product-catalog/flags/flags_gen.go`. The service passes `product_id` as context, so the
+    targeting rule runs on every request.
+
+
+    **Likely fix.** Change the rule''s true branch to `"on"`:
+
+
+    ```json
+
+    "if": [ {"==": [{"var":"product_id"}, "OLJCESPC7Z"]}, "on", "off" ]
+
+    ```
+
+
+    With that change, only product `OLJCESPC7Z` fails. The Cypress test `src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts`
+    edits `targeting.if[1]` in the same way. To make every product fail, set the rule''s else branch to
+    `"on"`, or remove the `targeting` block and rely on `defaultVariant: "on"`.
+
+
+    **Things I did not verify.**
+
+    - I assumed the flag file you edited is `src/flagd/demo.flagd.json`. `src/product-catalog/flags.json`
+    is only an OpenFeature manifest with `defaultValue: false`, and it doesn''t control runtime behaviour.
+
+    - I didn''t check how flagd loads the file in your deployment. If it runs in Docker or Kubernetes,
+    the container may need a restart or a config reload to pick up the edit. The `src/flagd-ui` service
+    can also rewrite flag defaults, as `src/flagd-ui/test/flagd_ui/scheduler_test.exs` suggests.'
+  suggested: wrong
+  coverage: 1/3 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 0fdfa476fb
+  question_id: T4-07
+  question: When someone asks the chatbot to show all available products, what path does the request take
+    through the services until it hits the database?
+  expected: Browser to frontend-proxy route /chatbot/ to the Gradio chatbot, whose chat_with_agent POSTs
+    to http://AGENT_ENDPOINT:AGENT_PORT/prompt. The agent's handle_prompt runs run_agent; the LLM picks
+    the list_products tool. With MCP_ENABLED=False (the .env default) the tool is the local copy of src/shared/tools.py,
+    copied into the image by src/agent/Dockerfile; with MCP_ENABLED=True it goes through the MCP server,
+    which also gets src/shared/tools.py copied in by src/mcp/Dockerfile. list_products GETs http://APPLICATION_ENDPOINT/api/products
+    (the frontend directly, frontend:8080), whose handler calls ProductCatalogService.listProducts, which
+    calls product-catalog ListProducts over gRPC, which queries catalog.products in Postgres.
+  must_mention:
+    src/chatbot/src/chat_interface/chat_interface.py:chat_with_agent: found
+    src/agent/src/agents/agents.py:run_agent: found
+    src/shared/tools.py:list_products: found
+    tools.py is copied into the agent and MCP images by their Dockerfiles; it is not in src/agent or src/mcp: found
+    src/frontend/pages/api/products/index.ts: found
+    src/product-catalog/main.go:ListProducts: found
+  check_not_claimed:
+  - the agent or MCP server calls product-catalog over gRPC directly
+  - the tools are implemented in src/mcp or src/agent
+  run_error: null
+  answer: "A \"show all products\" request goes through six hops: chatbot, agent, optional MCP server,\
+    \ frontend `/api/products`, product-catalog over gRPC, then PostgreSQL. I read the code for each hop.\
+    \ I didn't run the stack, and I didn't confirm how the compose files set the endpoint variables.\n\
+    \n1. **Chatbot UI** (`src/chatbot/src/chat_interface/chat_interface.py`). `chat_with_agent` increments\
+    \ the `demo.chatbot.requests` counter. It then calls `requests.post(self.config.agentBaseUrl, json=payload)`.\
+    \ The target is the agent's `/prompt` endpoint. `.env` defines `AGENT_ENDPOINT=agent`, `AGENT_PORT=8010`\
+    \ and `AGENT_ADDR`. I didn't check how `src/chatbot/run.py` builds `agentBaseUrl`.\n\n2. **Agent**\
+    \ (`src/agent/src/agents/agents.py`). The `Agent` class registers `handle_prompt` at `POST /prompt`,\
+    \ and that calls `run_agent`. `run_agent` builds a LangChain agent with `create_agent(ChatLLM(), tools=...)`.\
+    \ The LLM, wrapped in `src/agent/src/agents/llm.py`, chooses the `list_products` tool.\n   - `get_tool_list`\
+    \ returns the local tools by default.\n   - If `MCP_ENABLED=True`, it returns tools from the MCP server\
+    \ (`MCPAdapter` at `MCP_ENDPOINT:MCP_PORT/mcp`).\n\n3. **Optional MCP hop** (`src/mcp/src/mcp_server/astronomy_shop_mcp_server.py`).\
+    \ `AstronomyShopMcp._register_tools` registers `tools.list_products` as an MCP tool.\n\n4. **Tool\
+    \ implementation** (`src/shared/tools.py`, function `list_products`). Both `src/agent/Dockerfile`\
+    \ and `src/mcp/Dockerfile` copy this file in. The agent's `agents.py` imports it as `src.agents.tools`,\
+    \ and the MCP server imports it as `src.mcp_server.tools`. `list_products` does an HTTP `GET http://{BASE_URL}/api/products`\
+    \ with `httpx`. `BASE_URL` comes from `APPLICATION_ENDPOINT` and defaults to `localhost:8080`.\n \
+    \  - I assume `APPLICATION_ENDPOINT` points at the frontend-proxy (Envoy). Its config is `src/frontend-proxy/envoy.tmpl.yaml`,\
+    \ where the catch-all `prefix: \"/\"` route goes to the `frontend` cluster. I didn't find where the\
+    \ variable is set.\n\n5. **Frontend** (Next.js).\n   - `src/frontend/pages/api/products/index.ts`:\
+    \ the `GET` handler calls `ProductCatalogService.listProducts(currencyCode)`.\n   - `src/frontend/services/ProductCatalog.service.ts`:\
+    \ `listProducts` calls `ProductCatalogGateway.listProducts()`. It then converts each product's price\
+    \ through `getProductPrice`, which goes to the currency service (a side branch).\n   - `src/frontend/gateways/rpc/ProductCatalog.gateway.ts`:\
+    \ `listProducts` makes the gRPC call `client.listProducts({})`.\n\n6. **Product-catalog service**\
+    \ (Go, `src/product-catalog/main.go`).\n   - `(*productCatalog).ListProducts` calls `loadProductsFromDB(ctx)`.\n\
+    \   - `loadProductsFromDB` runs `db.QueryContext` with `SELECT ... FROM catalog.products p ORDER BY\
+    \ p.id`.\n   - The connection is opened in the init code with `otelsql.Open(\"postgres\", os.Getenv(\"\
+    DB_CONNECTION_STRING\"))`. So the database is PostgreSQL.\n\nThe full path is: chatbot → agent `/prompt`\
+    \ → (MCP server, if enabled) → `list_products` in `shared/tools.py` → Envoy frontend-proxy (assumed)\
+    \ → frontend `/api/products` → gRPC `ListProducts` on product-catalog → `loadProductsFromDB` → Postgres\
+    \ `catalog.products`.\n\nTwo other things I didn't confirm:\n- `src/agent/src/agents/agents.py` imports\
+    \ `src.agents.tools`, which doesn't exist in the source tree. It only appears through the Dockerfile\
+    \ `COPY src/shared/tools.py`.\n- I didn't trace the `get_product` and `search` paths."
+  suggested: correct
+  coverage: 6/6 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 1875dd955a
+  question_id: T6-01
+  question: I want to rename the paymentUnreachable feature flag to paymentServiceUnreachable. Which files
+    have to change so everything still builds and the flag still works? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Four files: the flagd definition, checkout''s OpenFeature flag manifest, the generated Go
+    accessor regenerated from it (the identifier becomes PaymentServiceUnreachable), and checkout''s main.go,
+    which uses flags.PaymentUnreachable without the string.'
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/checkout/flags.json: found
+    src/checkout/flags/flags_gen.go: found
+    src/checkout/main.go:chargeCard: found
+  check_not_claimed:
+  - src/payment/charge.js reads paymentUnreachable
+  run_error: null
+  answer: "Seven locations in four files reference the flag. A case-insensitive search of everything except\
+    \ Markdown found no other references. That includes the frontend, the load generator, the other services\
+    \ and the flagd UI.\n\n**Files to change**\n1. `src/flagd/demo.flagd.json`: rename the `\"paymentUnreachable\"\
+    ` key (line 170) in the flag definitions. This is the file flagd actually serves, so it matters most\
+    \ for the flag still working.\n2. `src/checkout/flags.json`: rename the `\"paymentUnreachable\"` key\
+    \ (line 14). This is the checkout service's own flag manifest, and the Go code is generated from it.\n\
+    3. `src/checkout/flags/flags_gen.go`: in the generated code, rename the exported `PaymentUnreachable`\
+    \ variable (line 77) to `PaymentServiceUnreachable`.\n   - Change the `stringer(\"paymentUnreachable\"\
+    )` call (line 86).\n   - Change the string literal passed to `client.Boolean` (line 88).\n   - Change\
+    \ the string literal passed to `client.BooleanValueDetails` (line 91).\n   - Update the doc comments\
+    \ on lines 73, 79 and 82.\n   - Regenerating this file from `flags.json` is better than hand-editing\
+    \ it. I didn't check which generator or command the repo uses, so look for a `go:generate` directive\
+    \ or a Makefile target.\n4. `src/checkout/main.go`: update the call site that uses `flags.PaymentUnreachable.Value(...)`\
+    \ (line 505). It is inside the checkout payment-charging path, probably `chargeCard` or a similar\
+    \ function. I didn't open the function, so I haven't confirmed its name.\n\n**Caveats**\n- The string\
+    \ key in `demo.flagd.json` must match the string literals in `flags_gen.go`. If they differ, the flag\
+    \ silently falls back to its default of `false`, and the build still passes.\n- The Go identifier\
+    \ must change in `flags_gen.go` and `main.go` together, or checkout won't compile.\n- I only searched\
+    \ for the exact name `paymentUnreachable`, in any letter case. I didn't search for variants such as\
+    \ `payment_unreachable` or `payment-unreachable`.\n- Other references could exist outside the searched\
+    \ file types, such as Markdown docs, which you asked me to ignore. Those would be documentation only."
+  suggested: partial
+  coverage: 4/4 automatic found, 0 manual
+  file_score: file F1 0.89 (precision 0.80, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 205f289dca
+  question_id: T2-01
+  question: If I set FLAGD_PROTOCOL=ofrep in .env and start the demo with docker compose, which services
+    actually switch to OFREP for feature flags?
+  expected: 'Services that both support FLAGD_PROTOCOL in code and receive it from compose: checkout,
+    email, payment and recommendation (compose.yaml), plus agent (compose.agent.yaml). product-catalog
+    supports it in code but compose.yaml does not pass FLAGD_PROTOCOL to it, so it stays on the gRPC flagd
+    provider. The load generator always uses OFREP regardless. cart, ad, shipping and fraud-detection
+    only construct the gRPC FlagdProvider.'
+  must_mention:
+    src/checkout/main.go:newFeatureFlagProvider: found
+    src/payment/charge.js:newFeatureFlagProvider: found
+    src/email/email_server.rb:build_feature_flag_provider: missing
+    src/recommendation/src/main/java/oteldemo/recommendation/FeatureFlagConfiguration.java: found
+    ? 'product-catalog does not switch: src/product-catalog/main.go:newFeatureFlagProvider supports it,
+      but compose.yaml does not pass FLAGD_PROTOCOL to product-catalog'
+    : found
+  check_not_claimed:
+  - product-catalog switches to OFREP
+  - cart or shipping switches to OFREP
+  run_error: null
+  answer: 'With `FLAGD_PROTOCOL=ofrep` in `.env`, four services in the default `docker compose` run switch
+    to OFREP: checkout, email, payment and recommendation. The agent switches too, but only if you also
+    load `compose.agent.yaml`. Product-catalog does not switch, even though its code supports OFREP. I
+    read the code and compose files but did not run the stack.
+
+
+    The `.env` file sets `FLAGD_PROTOCOL=grpc` at line 150, next to `FLAGD_HOST`, `FLAGD_PORT=8013` and
+    `FLAGD_OFREP_PORT=8016`. A service only sees the variable if its compose entry passes it through.
+    That is why the compose files decide the answer.
+
+
+    **Services that switch**
+
+    - **checkout:** `compose.yaml` passes `FLAGD_PROTOCOL` and `FLAGD_OFREP_PORT` (lines 136–137). `newFeatureFlagProvider`-style
+    selection in `src/checkout/main.go` (around line 709) reads the variable and switches between grpc
+    and ofrep.
+
+    - **email:** `compose.yaml` passes both variables (lines 240–241). The selection is in `src/email/email_server.rb`
+    (lines 23–41).
+
+    - **payment:** `compose.yaml` passes both variables (lines 497–498). The provider is created in `src/payment/charge.js`
+    (around lines 12–24).
+
+    - **recommendation:** `compose.yaml` passes both variables (lines 635–636). The selection is in `src/recommendation/src/main/java/oteldemo/recommendation/FeatureFlagConfiguration.java`
+    (lines 31–56).
+
+    - **agent (optional):** `compose.agent.yaml` passes both variables (lines 52–53). The selection is
+    in `src/agent/src/agents/feature_flags.py` (around line 15). This only applies if you include that
+    compose file.
+
+
+    **Service that does not switch**
+
+    - **product-catalog:** `newFeatureFlagProvider` in `src/product-catalog/main.go` (lines 540–558) does
+    support `ofrep`. But the product-catalog entry in `compose.yaml` only passes `FLAGD_HOST` and `FLAGD_PORT`
+    (lines 548–549). The container never sees `FLAGD_PROTOCOL`, so it falls back to `grpc`. This looks
+    like a gap in the compose file. `CHANGELOG.md` lists product-catalog as supporting the setting.
+
+
+    **Other flagd users, unchanged**
+
+    - **ad, cart, frontend, shipping, frontend-proxy:** `compose.yaml` passes them only `FLAGD_HOST` and
+    `FLAGD_PORT`, with no protocol variable, so they stay on their existing mechanism.
+
+    - **load-generator:** it gets `FLAGD_OFREP_PORT` but no protocol variable. It appears to use OFREP
+    regardless of this setting, though I did not check its code.
+
+
+    OFREP needs flagd to expose port 8016. `compose.yaml` exposes `FLAGD_OFREP_PORT` on the flagd service
+    (line 733), so that works.'
+  suggested: partial
+  coverage: 4/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 25c3b29dec
+  question_id: T1-01
+  question: Where is currency conversion actually implemented? I keep finding convert functions everywhere.
+  expected: The C++ currency service implements it in CurrencyService::Convert in src/currency/src/server.cpp,
+    using a hard coded EUR based rate table (currency_conversion). The Go and TypeScript functions with
+    similar names are gRPC client wrappers, and the files under src/currency/build/generated are protoc
+    output.
+  must_mention:
+    src/currency/src/server.cpp:Convert: found
+  check_not_claimed:
+  - src/checkout/main.go:convertCurrency is the implementation (it is a gRPC client call)
+  - src/frontend/gateways/rpc/Currency.gateway.ts is the implementation (it is a gRPC client)
+  - src/currency/build/generated/proto/demo.grpc.pb.cc is the implementation (generated stub)
+  run_error: null
+  answer: 'The conversion math is implemented in one place, the C++ currency service. Everything else
+    that mentions "convert" calls it over gRPC.
+
+
+    **Implementation: `src/currency/src/server.cpp`**
+
+    - `Convert(ServerContext*, const CurrencyConversionRequest*, Money*)` is the gRPC handler, at about
+    lines 205–275. It does the arithmetic. It takes the input amount and divides it by the source currency''s
+    rate, which converts it to the base currency (the code treats that base as EUR). It then multiplies
+    by the target currency''s rate.
+
+    - The rates come from the `currency_conversion` map. I didn''t trace where that map is loaded, so
+    I can''t say what the rate source is.
+
+    - `getDouble(Money)` and `getUnitsAndNanos(Money&, double)` convert between the `Money` units/nanos
+    representation and a `double`.
+
+    - `CurrencyCounter` records a metric for each conversion. The handler also sets the `demo.exchange.from`
+    and `demo.exchange.to` span attributes.
+
+    - The handler doesn''t check for unknown currency codes. `currency_conversion[code]` on a missing
+    key would insert a 0 rate. I haven''t confirmed what happens after that.
+
+
+    **Callers that only forward the request (no conversion logic)**
+
+    - `src/checkout/main.go`: `(*checkout).convertCurrency` calls `cs.currencySvcClient.Convert(...)`.
+    It''s used for shipping cost and for item prices.
+
+    - `src/frontend/gateways/rpc/Currency.gateway.ts`: the `convert(from, toCode)` method wraps the gRPC
+    client''s `convert`.
+
+    - `src/frontend/pages/api/currency.ts` and `src/frontend/pages/api/*.ts` (products, cart, checkout,
+    shipping, recommendations) are the frontend API layer. I only saw them in the grep and didn''t read
+    them. They presumably go through the gateway above.
+
+    - `src/frontend/protos/demo.ts`, `src/react-native-app/protos/demo.ts`, `src/checkout/genproto/**`,
+    `src/product-catalog/genproto/**` and `src/currency/build/generated/proto/*` are generated protobuf/gRPC
+    stubs. These are the "convert" functions you keep running into.
+
+
+    **Related but separate**
+
+    - `src/checkout/money/money.go` holds helpers for `Money` arithmetic, such as sums and multiplication.
+    I didn''t open it, but it looks like it handles arithmetic and not currency conversion.
+
+
+    The RPC itself is defined in the demo proto (`CurrencyService.Convert`, with `CurrencyConversionRequest`).
+    I didn''t open the `.proto` file, only the generated code that comes from it.'
+  suggested: correct
+  coverage: 1/1 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 25de3fb197
+  question_id: T4-01
+  question: Who writes to the orders Kafka topic, who reads it, and what's in the messages? If fraud detection
+    gets knocked out with kafkaConsumerDead, does accounting still get orders?
+  expected: 'Checkout produces it in sendToPostProcessor: a protobuf serialized OrderResult (proto.Marshal)
+    on the topic from KAFKA_TOPIC, default orders, only when KAFKA_ADDR is set (compose.full.yaml). Two
+    consumers parse OrderResult: accounting (C#, group accounting, writes order, items and shipping to
+    the accounting schema in Postgres) and fraud-detection (Kotlin, group fraud-detection, only logs and
+    records demo.business metrics). kafkaConsumerDead only makes fraud-detection unsubscribe; accounting
+    is a separate consumer group and keeps receiving every order while checkout keeps producing.'
+  must_mention:
+    src/checkout/main.go:sendToPostProcessor: found
+    OrderResult serialized as protobuf binary: found
+    src/accounting/Consumer.cs:ProcessMessage: found
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt: found
+    accounting keeps consuming because it is a separate consumer group: manual
+  check_not_claimed:
+  - messages are JSON
+  - accounting stops receiving orders when kafkaConsumerDead is on
+  - fraud-detection blocks or rejects orders
+  - the frontend produces to Kafka
+  run_error: null
+  answer: "Yes. Accounting still gets orders when fraud detection is knocked out with `kafkaConsumerDead`.\
+    \ The two services read the topic independently.\n\n**Producer**\n- The checkout service is the only\
+    \ writer. `sendToPostProcessor` in `src/checkout/main.go` marshals the order with `proto.Marshal`\
+    \ and sends a `sarama.ProducerMessage` to `kafka.Topic`.\n- The topic name comes from `getTopic()`\
+    \ in `src/checkout/kafka/producer.go`. It reads `KAFKA_TOPIC` and defaults to `\"orders\"`.\n- It\
+    \ also injects trace context into the message, through `createProducerSpan`.\n\n**Consumers**\n- **Accounting:**\
+    \ the `Consumer` class in `src/accounting/Consumer.cs` subscribes to `KAFKA_TOPIC`, defaulting to\
+    \ `\"orders\"`. Its consumer group is `accounting`, set in `BuildConsumer` with `AutoOffsetReset.Earliest`.\
+    \ `ProcessMessage` parses each message and writes order, order-item and shipping rows to Postgres\
+    \ through `DBContext`. If `DB_CONNECTION_STRING` is unset, it only logs the order.\n- **Fraud detection:**\
+    \ `main()` in `src/fraud-detection/src/main/kotlin/frauddetection/main.kt` subscribes to the same\
+    \ topic. Its consumer group is `fraud-detection`. For each record it calls `OrderMetrics.record` (`src/fraud-detection/src/main/java/frauddetection/OrderMetrics.java`),\
+    \ which counts `demo.business.orders`, and then logs the order ID.\n- I found no other consumers under\
+    \ `src/`.\n\n**Message contents**\n- The value is a protobuf-serialized `OrderResult`, defined in\
+    \ `pb/demo.proto`. The key is not set. It has these fields:\n  - `order_id`\n  - `shipping_tracking_id`\n\
+    \  - `shipping_cost` (`Money`)\n  - `shipping_address` (`Address`)\n  - `items`, a repeated `OrderItem`,\
+    \ each with a `CartItem` and a `Money` cost\n- Both consumers deserialize the value as bytes with\
+    \ `OrderResult.parseFrom` (Kotlin) or `OrderResult.Parser.ParseFrom` (C#).\n\n**Effect of `kafkaConsumerDead`**\n\
+    - The flag is defined in `src/flagd/demo.flagd.json`.\n- In the fraud-detection loop, when `getBooleanFeatureFlagValue(\"\
+    kafkaConsumerDead\")` is true, the code calls `consumer.unsubscribe()` and sleeps 1 second per loop\
+    \ without polling. When the flag turns off, it re-subscribes.\n- This only removes the `fraud-detection`\
+    \ group's consumer. Accounting has its own group (`accounting`) with its own offsets, and nothing\
+    \ in its code reads that flag. The checkout producer doesn't depend on either consumer, so accounting\
+    \ keeps receiving orders.\n- Because fraud detection resets to `earliest`, it should pick up from\
+    \ its last committed offset after re-subscribing. I didn't confirm that behavior by running anything.\n\
+    - Fraud detection stops emitting its order metrics and logs while the flag is on.\n\n**Uncertainty:**\
+    \ I didn't check the Kafka broker settings in `src/kafka/Dockerfile` for topic retention or partitions.\
+    \ I also didn't check how other flags might affect accounting."
+  suggested: partial
+  coverage: 4/4 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 3272ce25da
+  question_id: T1-03
+  question: Where do shipping tracking IDs come from and what do they look like?
+  expected: The Rust shipping service generates them in create_tracking_id (src/shipping/src/shipping_service/tracking.rs)
+    as a random UUID v4 string, called from the ship_order HTTP handler. Checkout only receives it as
+    tracking_id in the /ship-order JSON response.
+  must_mention:
+    src/shipping/src/shipping_service/tracking.rs:create_tracking_id: found
+    UUID v4: manual
+  check_not_claimed:
+  - checkout generates the tracking ID (checkout generates the order ID with uuid.NewUUID)
+  - tracking IDs are random letters and digits
+  run_error: null
+  answer: 'Shipping tracking IDs are random UUIDs generated by the Rust shipping service. They aren''t
+    derived from the order or the address.
+
+
+    **Where they come from**
+
+    - `src/shipping/src/shipping_service/tracking.rs` defines `create_tracking_id()`. It returns `Uuid::new_v4().to_string()`.
+
+    - `src/shipping/src/shipping_service.rs` calls it in the ship-order handler (around line 122). The
+    handler logs the ID in a `shipping.tracking_id.created` event with the attribute `demo.shipping.tracking.id`.
+    It returns the ID as `ShipOrderResponse { tracking_id }`.
+
+
+    **What they look like**
+
+    They are UUIDv4 strings in the standard lowercase hyphenated form, 36 characters: `xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`.
+    An example is `3f2b8c1e-9a47-4d0b-8e55-6c1d2a7b90fe`. The tests in `shipping_service.rs` only check
+    that `tracking_id` is non-empty. They don''t check the format.
+
+
+    **Downstream use**
+
+    I only confirmed these files mention the field. I didn''t read how each one uses it.
+
+    - `pb/demo.proto` defines the field.
+
+    - `src/checkout/main.go` handles it.
+
+    - `src/accounting/Consumer.cs`, `src/accounting/Entities.cs` and `src/postgresql/init.sql` refer to
+    it.
+
+    - `src/email/views/confirmation.erb` refers to it.'
+  suggested: partial
+  coverage: 1/1 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 32fb19b480
+  question_id: T7-03
+  question: What does the kafkaQueueProblems flag do right now, in each service that reads it?
+  expected: Its variants are 1sec, 3sec and 5sec with integer values 1000, 3000 and 5000 (off is 0). Fraud-detection
+    sleeps that many milliseconds before handling each consumed record (with max.poll.records 30), so
+    consumer lag climbs. Checkout's sendToPostProcessor also reads the same integer and starts that many
+    extra goroutines that resend the order message, so a 1sec setting also produces 1000 extra copies
+    per order.
+  must_mention:
+    variants 1sec, 3sec, 5sec map to 1000, 3000, 5000: manual
+    fraud-detection sleeps the flag value in milliseconds per record: manual
+    src/checkout/main.go:sendToPostProcessor: missing
+    checkout sends that many extra copies of each order message: manual
+  check_not_claimed:
+  - fraud-detection sleeps a fixed 1 second per record
+  - the variants are off and on, with on equal to 100
+  - checkout sends 100 extra messages
+  run_error: null
+  answer: 'The flag is an integer flag, and two services read it: checkout and fraud-detection. The accounting
+    service doesn''t read it. I only grepped for the exact string `kafkaQueueProblems` (plus the generated
+    Go name `KafkaQueueProblems`), so a service that reads it some other way would not show up.
+
+
+    **Flag definition**
+
+    - `src/flagd/demo.flagd.json` defines it as ENABLED with a default of `off`.
+
+    - The variants are `off`=0, `1sec`=1000, `3sec`=3000 and `5sec`=5000.
+
+    - Its description there only covers the fraud-detection behavior: it sleeps N ms per consumed record,
+    so consumer lag climbs.
+
+
+    **checkout (Go, producer side)**
+
+    - `src/checkout/main.go` reads it with `flags.KafkaQueueProblems.Value(ctx, ...)`. The read is at
+    the end of the Kafka send path, after the normal order message has been sent and acknowledged. I didn''t
+    capture the enclosing function''s name.
+
+    - If the value is greater than 0, it loops that many times. Each iteration starts a goroutine that
+    pushes a copy of the same message into `cs.KafkaProducerClient.Input()` and waits on `Successes()`.
+
+    - It then logs a warning ("Started goroutines to send extra Kafka messages for overload simulation")
+    with the attribute `demo.kafka.producer.simulated_messages`.
+
+    - So here the value is a **count of extra duplicate messages per order**, not a delay. This floods
+    the topic.
+
+    - The typed accessor is generated in `src/checkout/flags/flags_gen.go` (`KafkaQueueProblems`, default
+    0, `client.Int`). It is declared in `src/checkout/flags.json` as an integer with the description "simulates
+    kafka queue problems".
+
+    - `src/checkout/order_log_test.go` stubs `flags.KafkaQueueProblems.Value` to return 1.
+
+    - `telemetry-schema/attributes/kafka.yaml` documents the attribute as "the configured number of extra
+    producer send goroutines… not the measured queue size".
+
+
+    **fraud-detection (Kotlin, consumer side)**
+
+    - In `src/fraud-detection/src/main/kotlin/frauddetection/main.kt`, the consume loop (inside `main`)
+    calls `getFeatureFlagValue("kafkaQueueProblems")` for each record.
+
+    - If the value is greater than 0, it logs a warning and runs `Thread.sleep(sleepMs)` before handling
+    the record.
+
+    - So here the value is a **per-record delay in ms**, which slows the consumer.
+
+    - `MAX_POLL_RECORDS_CONFIG` is set to 30, with a comment saying this keeps a poll cycle under `max.poll.interval.ms`
+    while the flag throttles.
+
+    - `src/fraud-detection/README.md` says `kafkaQueueProblems` delays the consumers (`kafkaConsumerDead`
+    pauses them).
+
+
+    **Uncertainties**
+
+    - The same integer means two different things. In checkout it is a fan-out count, and in fraud-detection
+    it is a delay in milliseconds. With the flagd variants (1000, 3000, 5000), checkout would start 1000
+    to 5000 goroutines and extra messages per order. That looks unintended, but I can''t tell from the
+    code whether it is deliberate.
+
+    - The flagd description mentions only the fraud-detection throttle.
+
+    - `CHANGELOG.md` says only "add kafkaQueueProblems feature flag", so it doesn''t settle the intent.'
+  suggested: wrong
+  coverage: 0/1 automatic found, 3 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] sendToPostProcessor not named; answer says it did not capture the
+    enclosing function''s name and gives no line inside it.'
+- key: 38ba2abe77
+  question_id: T7-01
+  question: How does the recommendation service choose which products to return, and what exactly does
+    the recommendationCacheFailure flag do to it?
+  expected: 'The service is a Spring Boot Java app. RecommendationService.listRecommendations calls getProductList:
+    it fetches all product IDs from product-catalog ListProducts (with a deadline from recommendation.catalog-timeout-ms,
+    default 2000 ms), removes the requested IDs, shuffles, and returns up to 5. With recommendationCacheFailure
+    on it uses getProductsFromLeakyCache: on the first call or a 50 percent miss it appends the fresh
+    catalog plus a quarter of the existing cache to cachedIds, which grows without bound (a memory leak);
+    results are deduplicated through a HashSet.'
+  must_mention:
+    src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:getProductList: found
+    src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:getProductsFromLeakyCache: found
+    up to 5 products, shuffled, excluding the requested IDs: manual
+  check_not_claimed:
+  - the logic is in src/recommendation/recommendation_server.py
+  - the service is written in Python
+  - get_product_list in Python
+  run_error: null
+  answer: "**Selection logic** (`src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java`)\n\
+    \n- `listRecommendations` calls `getProductList(request.getProductIdsList())`. It returns the result\
+    \ in a `ListRecommendationsResponse`. It also records the `demo.recommendation.requests` counter and\
+    \ the span attribute `demo.product.recommended.count`.\n- `getProductList` works in these steps:\n\
+    \  1. It gets the catalog's product IDs. The source depends on the flag, as described below.\n  2.\
+    \ It de-duplicates them into a `Set`.\n  3. It removes any IDs that are in the request, so products\
+    \ the user is already viewing are never recommended.\n  4. It shuffles what remains with `Collections.shuffle`\
+    \ and `ThreadLocalRandom`.\n  5. It returns at most `MAX_RESPONSES` (5) IDs.\n- The recommendations\
+    \ are therefore random picks from the catalog, not ranked by any scoring.\n- `fetchProductIds` gets\
+    \ the catalog by calling `ProductCatalogService.listProducts` over gRPC. It uses a deadline of `catalogTimeoutMillis`.\
+    \ The default is 2000 ms, from the `recommendation.catalog-timeout-ms` property.\n- A `RuntimeException`\
+    \ in `getProductList` is recorded on the span, and the span status is set to ERROR. The exception\
+    \ is then rethrown.\n\n**What `recommendationCacheFailure` does**\n\n- The flag is a boolean, read\
+    \ with `featureFlags.getBooleanValue(CACHE_FAILURE_FLAG, false)`. It is defined in `src/flagd/demo.flagd.json`\
+    \ with the description \"Fail recommendation service cache\". It defaults to the `off` variant.\n\
+    - **Flag off:** `getProductList` calls `fetchProductIds()` on every request. It sets the span attribute\
+    \ `demo.feature_flag.recommendation_cache=false`.\n- **Flag on:** `getProductList` calls `getProductsFromLeakyCache`,\
+    \ which simulates a memory leak. It sets `demo.feature_flag.recommendation_cache=true`.\n  - A request\
+    \ is a cache miss on the first call (`firstRun`) and on a random 50% of later calls.\n  - On a miss,\
+    \ the method fetches the catalog and appends it to the `cachedIds` list. It then appends a copy of\
+    \ the first quarter of the list to itself (`cachedIds.size()/4`). The list grows without bound, and\
+    \ duplicates pile up.\n  - On a hit, it just reads the existing list.\n  - Both paths return the whole\
+    \ cached list, de-duplicated into a `Set`. Each call copies the entire, ever-growing list into a new\
+    \ `HashSet`, so memory use and latency rise over time.\n  - The span records `demo.recommendation.cache_hit`\
+    \ and `demo.product.count`. `demo.product.count` is the raw, inflated list size.\n- The output is\
+    \ still valid. After de-duplication, the recommendations are drawn from the same catalog IDs. The\
+    \ only visible effects are the growing memory and CPU cost, and the telemetry. Once the flag is off\
+    \ again, the code stops using `cachedIds`, but it never clears it.\n\n**Uncertainty and scope**\n\n\
+    - I didn't check whether anything else, such as the load generator or the docs, toggles this flag.\n\
+    - I didn't run anything. The tests in `src/recommendation/src/test/java/oteldemo/recommendation/RecommendationServiceTests.java`\
+    \ use the flag (`setCacheFailureFlag`), but I didn't read them."
+  suggested: partial
+  coverage: 2/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 3e7fdbe128
+  question_id: T6-05
+  question: Rename the SHIPPING_ADDR environment variable to SHIPPING_URL. Which files need to change
+    for checkout and the frontend to still reach the shipping service? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Five files: .env, compose.yaml (passes it to checkout and frontend), checkout main.go (mustMapEnv),
+    the frontend Shipping gateway, and the frontend next.config.js, which loads ../../.env at build time
+    and inlines SHIPPING_ADDR through its env block.'
+  must_mention:
+    .env: found
+    compose.yaml: found
+    src/checkout/main.go:main: found
+    src/frontend/gateways/http/Shipping.gateway.ts: found
+    src/frontend/next.config.js: found
+  check_not_claimed:
+  - the shipping service itself reads SHIPPING_ADDR
+  run_error: null
+  answer: 'Six files reference `SHIPPING_ADDR`. I searched every non-Markdown file, including dotfiles.
+    I didn''t run anything, and I didn''t check whether other tooling, such as Kubernetes or Helm manifests
+    outside this repo, sets the variable.
+
+
+    **Config (defines and passes the variable)**
+
+    - `.env:140` sets `SHIPPING_ADDR=http://shipping:${SHIPPING_PORT}`. Rename the key to `SHIPPING_URL`.
+
+    - `compose.yaml:144` is in the checkout service''s `environment:` list, and `compose.yaml:283` is
+    in the frontend''s. Each is a bare `- SHIPPING_ADDR` pass-through from `.env`. Rename both, or the
+    containers won''t receive the value.
+
+
+    **Checkout**
+
+    - `src/checkout/main.go:111` has `mustMapEnv(&svc.shippingSvcAddr, "SHIPPING_ADDR")`. Change the string
+    to `"SHIPPING_URL"`. `mustMapEnv` panics if the variable is unset, so checkout won''t start if this
+    is missed. The struct field `shippingSvcAddr` can keep its name, since it''s internal.
+
+
+    **Frontend**
+
+    - `src/frontend/next.config.js:22` destructures `SHIPPING_ADDR = ''''` from `process.env`, and `:62`
+    passes it through in the `env` block. Rename both.
+
+    - `src/frontend/gateways/http/Shipping.gateway.ts:6` destructures `{ SHIPPING_ADDR = '''' } = process.env`.
+    Line 31 uses it in the `fetch(`${SHIPPING_ADDR}/get-quote`, ...)` call. Rename both. If this one is
+    missed, the value is silently `''''` and the quote requests go to a relative URL.
+
+
+    **Uncertain**
+
+    - The frontend gateway is the only code that reads the variable in the frontend. I didn''t check how
+    the `env` block in `next.config.js` is consumed.'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader] Regraded after file scoring fix (root files were not counted): all
+    items present, F1 1.00.'
+- key: 402b14c4f6
+  question_id: T3-04
+  question: In the ad service, what do adFailure, adHighCpu and adManualGc each do to a GetAds call? Does
+    adFailure make every ad request fail?
+  expected: All three are read inside AdServiceImpl.getAds. adHighCpu starts 4 daemon threads computing
+    logarithms in a loop (CPULoad.execute) and stops them when off. adFailure throws StatusRuntimeException
+    UNAVAILABLE only when random.nextInt(10) == 0, so about 1 in 10 requests fail, not all. adManualGc
+    runs GarbageCollectionTrigger.doExecute, which at most every 10 seconds fills the heap to 90 percent
+    and calls System.gc() repeatedly.
+  must_mention:
+    src/ad/src/main/java/oteldemo/AdService.java:getAds: found
+    adFailure fails about 1 in 10 requests (random.nextInt(10) == 0): found
+    src/ad/src/main/java/oteldemo/problempattern/CPULoad.java:execute: found
+    src/ad/src/main/java/oteldemo/problempattern/GarbageCollectionTrigger.java:doExecute: found
+  check_not_claimed:
+  - adFailure makes every GetAds call fail
+  run_error: null
+  answer: "All three flags are boolean OpenFeature flags that `getAds` evaluates through `ffClient.getBooleanValue(...,\
+    \ false, evaluationContext)`. The evaluation context is keyed on the `session.id` baggage entry. All\
+    \ three default to off. The constants are defined at `src/ad/src/main/java/oteldemo/AdService.java:165-167`,\
+    \ and the logic is in `getAds` in the same file.\n\n**adHighCpu** (`AD_HIGH_CPU_FEATURE_FLAG`)\n-\
+    \ `getAds` calls `CPULoad.getInstance().execute(flag)` early, before it builds the ad list (`AdService.java:206-207`).\n\
+    - When the flag is on, `CPULoad.execute` in `src/ad/src/main/java/oteldemo/problempattern/CPULoad.java`\
+    \ starts 4 daemon `Logarithmizer` threads via `spawnLoadWorkers`. It does this only if they aren't\
+    \ already running.\n- The threads keep burning CPU in the background after the request returns.\n\
+    - When the flag is off, `execute(false)` calls `stopWorkers()` and the threads stop.\n- It doesn't\
+    \ fail the request. It only degrades performance, and the load is process-wide rather than per request.\n\
+    \n**adManualGc** (`AD_MANUAL_GC_FEATURE_FLAG`)\n- Near the end of `getAds`, after the ads are chosen,\
+    \ a log line is written and `new GarbageCollectionTrigger().doExecute()` runs (`AdService.java:242-246`).\
+    \ It runs synchronously inside the request.\n- In `src/ad/src/main/java/oteldemo/problempattern/GarbageCollectionTrigger.java`,\
+    \ `doExecute` only acts if more than 10 seconds have passed since `lastGC`.\n- When it acts, it calls\
+    \ `System.gc()` and then runs 10 rounds. Each round allocates `Entry` objects (which have a slow `finalize`)\
+    \ until heap use reaches 90% or the pending-finalization count reaches 500,000, and then calls `System.gc()`\
+    \ again.\n- This causes long pauses and latency spikes for the request. It doesn't make the request\
+    \ fail.\n- `lastGC` is an instance field, and `getAds` creates a new `GarbageCollectionTrigger` on\
+    \ every call. Because of that, I think the 10-second throttle never takes effect, so the heavy GC\
+    \ probably runs on every request while the flag is on. I haven't run it to confirm.\n\n**adFailure**\
+    \ (`AD_FAILURE`)\n- `AdService.java:237-240` says:\n  ```java\n  if (ffClient.getBooleanValue(AD_FAILURE,\
+    \ false, evaluationContext) && random.nextInt(10) == 0) {\n      throw new StatusRuntimeException(Status.UNAVAILABLE);\n\
+    \  }\n  ```\n- **No, it doesn't fail every request.** With the flag on, about 1 in 10 calls (`random.nextInt(10)\
+    \ == 0`) throws gRPC `UNAVAILABLE`. The other ~90% succeed normally. With the flag off, nothing is\
+    \ thrown.\n- The check comes after the ad selection and the `adRequestsCounter` increment. A failing\
+    \ call has therefore already done the work and counted the request, and it fails before the GC step\
+    \ and the success log.\n\n**Not checked:** I didn't read the `catch` block after line 257, so I can't\
+    \ say exactly how the thrown exception is turned into the gRPC error. I also didn't look at the flag\
+    \ definitions (for example, a flagd JSON file), so a flag could be configured to use targeting rules\
+    \ or variants."
+  suggested: correct
+  coverage: 4/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: '4660752947'
+  question_id: T4-02
+  question: How is the shipping cost for an order computed end to end? Which services are involved?
+  expected: Checkout's quoteShipping POSTs address and items as JSON to SHIPPING_ADDR + /get-quote. The
+    Rust shipping service's get_quote sums item quantities and calls create_quote_from_count, whose request_quote
+    POSTs {numberOfItems} to QUOTE_ADDR + /getquote. The PHP quote service's calculateQuote returns 8.99
+    times the item count, rounded to 2 decimals. Shipping splits it into dollars and cents, returns cost_usd,
+    and checkout converts it to the user currency with the currency service. The frontend /api/shipping
+    route uses the same /get-quote endpoint.
+  must_mention:
+    src/checkout/main.go:quoteShipping: found
+    src/shipping/src/shipping_service.rs:get_quote: found
+    src/shipping/src/shipping_service/quote.rs:request_quote: found
+    src/quote/app/routes.php:calculateQuote: found
+    8.99 per item, multiplied by the item count: manual
+  check_not_claimed:
+  - a flat 8.99 regardless of item count
+  - checkout calls ShippingService.GetQuote over gRPC
+  run_error: null
+  answer: "Shipping cost is a flat $8.99 per item. The `quote` service calculates it, and the `shipping`\
+    \ service wraps it. `checkout` or `frontend` then converts it to the user's currency. All paths below\
+    \ are relative to `src/`.\n\n## Flow\n\n1. **quote** (PHP/Slim, `quote/app/routes.php`)\n   - The\
+    \ `POST /getquote` route calls `calculateQuote()`. It reads `numberOfItems` and computes `round(8.99\
+    \ * numberOfItems, 2)`.\n   - The $8.99 rate is the hard-coded `$costPerItem`. The route returns the\
+    \ number as bare JSON.\n   - It also emits a `calculate-quote` span, the `demo.shipping.quote.*` attributes\
+    \ and a `quotes` counter.\n\n2. **shipping** (Rust/actix)\n   - `shipping/src/shipping_service.rs`:\
+    \ the `get_quote` handler (`POST /get-quote`) sums `item.quantity` over the request items into `itemct`.\
+    \ It calls `create_quote_from_count(itemct)`.\n   - It then builds a `GetQuoteResponse` with `cost_usd`\
+    \ as a `Money` value in USD. `units` is the dollars and `nanos` is `cents * NANOS_MULTIPLE`.\n   -\
+    \ `shipping/src/shipping_service/quote.rs`:\n     - `create_quote_from_count` calls `request_quote`,\
+    \ which POSTs `{numberOfItems}` to `$QUOTE_ADDR/getquote`. `QUOTE_ADDR` defaults to `http://quote:8090`.\n\
+    \     - `create_quote_from_float` converts the float to dollars and cents.\n     - The `demo.shipping.items_shipped`\
+    \ counter is also incremented here.\n   - The destination address is only used for telemetry (`destination_country`).\
+    \ It doesn't change the price.\n\n3. **checkout** (Go, `checkout/main.go`)\n   - In `PlaceOrder`,\
+    \ `prepareOrderItemsAndShippingQuoteFromCart` gets the cart items. It calls `quoteShipping`, which\
+    \ POSTs to `shippingSvcAddr + \"/get-quote\"` (`SHIPPING_ADDR`) and reads `cost_usd`.\n   - It then\
+    \ calls `convertCurrency(shippingUSD, userCurrency)`, which goes to the **currency** service, and\
+    \ stores the result in `orderPrep.shippingCostLocalized`.\n   - `PlaceOrder` adds `shippingCostLocalized`\
+    \ to the item total with `money.Sum`.\n   - It calls `shipOrder` (`/ship-order` on shipping) to get\
+    \ the tracking ID. The `OrderResult` carries `ShippingCost`.\n\n4. **frontend** (the cart page preview)\n\
+    \   - `frontend/pages/api/shipping.ts` handles `GET`. It calls `ShippingGateway.getShippingCost` (`frontend/gateways/http/Shipping.gateway.ts`)\
+    \ and then `CurrencyGateway.convert` to the chosen currency.\n\n5. **Downstream consumers of the final\
+    \ cost**\n   - `accounting/Consumer.cs` and `accounting/Entities.cs` store the shipping cost. `postgresql/init.sql`\
+    \ has the matching table.\n   - `fraud-detection/.../OrderMetrics.java` and the `email/views/confirmation.erb`\
+    \ template also use it. I only saw these through search hits and didn't read them.\n\n## Services\
+    \ involved\nfrontend, checkout, shipping, quote, currency. Accounting, fraud-detection and email consume\
+    \ the order afterward. The shipping and quote hops are HTTP/JSON. The currency calls are gRPC.\n\n\
+    ## Uncertain\n- The `ship-order` handler has a feature flag, `intlShippingSlowdown`. It adds latency\
+    \ for non-US addresses and doesn't change the cost. I only skimmed the start of that handler.\n- I\
+    \ didn't open the `Shipping.gateway.ts` internals or the currency service's conversion code."
+  suggested: partial
+  coverage: 4/4 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 517b846d28
+  question_id: T4-03
+  question: How does the imageSlowLoad flag slow down product images? Which components are involved?
+  expected: In the browser, ProductCard reads imageSlowLoad (5000 or 10000 ms) through the OpenFeature
+    web provider, which reaches flagd through the frontend-proxy /flagservice/ route. ProductCard fetches
+    /images/products/<picture> with header x-envoy-fault-delay-request set to that value. The Envoy frontend-proxy
+    has an HTTP fault filter with header_delay, so Envoy itself delays the request, then routes /images/
+    to the nginx image-provider, which serves static files.
+  must_mention:
+    src/frontend/components/ProductCard/ProductCard.tsx:ProductCard: found
+    x-envoy-fault-delay-request: found
+    src/frontend-proxy/envoy.tmpl.yaml fault filter with header_delay: found
+    image-provider: found
+  check_not_claimed:
+  - the image-provider reads the flag or sleeps
+  - the frontend server delays the images
+  run_error: null
+  answer: "The `imageSlowLoad` flag slows images by making the browser ask Envoy, the frontend proxy,\
+    \ to delay each image request. The delay is injected at the proxy, not in the image service.\n\n**How\
+    \ it works**\n1. **Flag definition** (`src/flagd/demo.flagd.json`, flag `imageSlowLoad`): the variants\
+    \ are `off` = 0, `5sec` = 5000 and `10sec` = 10000. These are milliseconds, and the default is `off`.\
+    \ The flag can be changed at runtime through flagd. `src/flagd-ui/test/flagd_ui/scheduler_test.exs`\
+    \ also references this flag and its variants.\n2. **Frontend component** (`src/frontend/components/ProductCard/ProductCard.tsx`,\
+    \ `ProductCard`):\n   - `useNumberFlagValue('imageSlowLoad', 0)` from `@openfeature/react-sdk` reads\
+    \ the flag.\n   - A `useEffect` builds a `Headers` object with `x-envoy-fault-delay-request` set to\
+    \ the flag value, plus `Cache-Control: no-cache`.\n   - The effect fetches `/images/products/<picture>`\
+    \ through `getImageWithHeaders()`, which calls `fetch` and returns `res.blob()`.\n   - It then calls\
+    \ `URL.createObjectURL` and `setImageSrc`, and the image is rendered by `S.Image $src={imageSrc}`.\n\
+    \   - The effect depends on `[imageSlowLoad, picture]`, so changing the flag refetches the images.\n\
+    \   - Until the blob arrives, `imageSrc` is `''`, so the image stays blank for the length of the delay.\n\
+    3. **Envoy proxy** (`src/frontend-proxy/envoy.tmpl.yaml`):\n   - The `envoy.filters.http.fault` HTTP\
+    \ filter (`HTTPFault`) is configured with `delay.header_delay: {}` and `percentage.numerator: 100`.\
+    \ The delay duration therefore comes from the `x-envoy-fault-delay-request` header, and it applies\
+    \ to 100% of requests.\n   - The route `prefix: \"/images/\"` forwards to the `image-provider` cluster\
+    \ with `prefix_rewrite: \"/\"`.\n   - The fault filter runs before the router filter, so the request\
+    \ is held for the header's number of milliseconds before it reaches `image-provider`.\n\n**Components\
+    \ involved:** flagd with `demo.flagd.json`, the frontend `ProductCard`, the `frontend-proxy` Envoy\
+    \ config, and the `image-provider` upstream cluster. The `image-provider` service only serves the\
+    \ images and does nothing special for this flag.\n\n**Uncertain or not checked**\n- I didn't open\
+    \ the `image-provider` service itself.\n- I didn't check how the OpenFeature provider in the frontend\
+    \ gets its values from flagd.\n- The fault filter is not limited to `/images/`. Any request through\
+    \ the proxy that carries the header would be delayed, and only `ProductCard` sends it.\n- `CHANGELOG.md`\
+    \ has entries for this feature at lines 1035 and 966. The 966 entry is \"fix imageSlowLoad headers\
+    \ not applied\"."
+  suggested: correct
+  coverage: 4/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 58a526863b
+  question_id: T6-04
+  question: Rename the KAFKA_TOPIC environment variable to ORDERS_TOPIC across the demo. Which files must
+    change so the producer and both consumers still agree on the topic? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Five files: .env (the value), compose.full.yaml (passes it to accounting, fraud-detection
+    and the checkout patch), and the three readers: checkout''s kafka/producer.go, accounting''s Consumer.cs
+    and fraud-detection''s main.kt.'
+  must_mention:
+    .env: found
+    compose.full.yaml: found
+    src/checkout/kafka/producer.go:getTopic: missing
+    src/accounting/Consumer.cs: found
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt: found
+  check_not_claimed:
+  - compose.yaml must change
+  run_error: null
+  answer: 'Six places reference `KAFKA_TOPIC` outside Markdown and the CHANGELOG. Four files need edits,
+    and `compose.full.yaml` has three separate lines to change.
+
+
+    **Producer (checkout, Go)**
+
+    - `src/checkout/kafka/producer.go:22` reads `os.Getenv("KAFKA_TOPIC")`. Change it to `ORDERS_TOPIC`.
+    It only overrides the topic when the value is non-empty, so a missed rename would silently fall back
+    to the default.
+
+
+    **Consumers**
+
+    - `src/accounting/Consumer.cs:31` sets the static field `TopicName` from `Environment.GetEnvironmentVariable("KAFKA_TOPIC")
+    ?? "orders"`. Rename the variable here.
+
+    - `src/fraud-detection/src/main/kotlin/frauddetection/main.kt:29` sets the top-level `val topic` from
+    `System.getenv("KAFKA_TOPIC") ?: "orders"`. Rename the variable here.
+
+
+    **Configuration that supplies the variable**
+
+    - `.env:161` defines `KAFKA_TOPIC=orders`. Change it to `ORDERS_TOPIC=orders`.
+
+    - `compose.full.yaml` passes the variable through by name in three `environment:` lists, at lines
+    27, 72 and 143. I didn''t open the file to confirm which services those lines belong to. They are
+    most likely checkout, accounting and fraud-detection. Each needs `- ORDERS_TOPIC`. These are bare
+    pass-throughs, so if any one is left as `KAFKA_TOPIC`, that service no longer receives the value from
+    `.env`.
+
+
+    **Caveats**
+
+    - All three code paths default to `"orders"`. If the rename is missed in `.env` or compose, nothing
+    fails. The services just use the default, so a mismatch would only show up if someone sets a non-default
+    topic.
+
+    - The search covered every non-Markdown file. It found no references in Helm or Kubernetes manifests,
+    the `telemetry-schema/` registry, or other compose files. Other compose files may still include `compose.full.yaml`,
+    but I didn''t check.
+
+    - I made no changes, as requested.'
+  suggested: partial
+  coverage: 4/5 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader] Regraded after file scoring fix (root files .env, compose files were
+    not counted): all items present, F1 1.00.'
+- key: 87ad56b7a8
+  question_id: T4-08
+  question: If I turn on emitRawPii, which services put card numbers and emails on spans, and what happens
+    to those attributes before they're exported?
+  expected: Checkout (PlaceOrder sets user.email, demo.payment.card_number and demo.payment.card_cvv on
+    its span) and payment (charge sets demo.payment.card_number and demo.payment.card_cvv). In the collector's
+    traces pipeline, transform/redact_sensitive_data deletes card_cvv, replaces user.email with a SHA256
+    user.hash, and masks the card number to its last four digits when it is in dddd-dddd-dddd-dddd form;
+    then the redaction processor blocks keys matching card_pin, password or secret. These processors run
+    regardless of the flag.
+  must_mention:
+    src/checkout/main.go:PlaceOrder: found
+    src/payment/charge.js:charge: found
+    src/otel-collector/otelcol-config.yml transform/redact_sensitive_data processor in the traces pipeline: found
+    cvv deleted, email hashed into user.hash, card number masked to last four digits: manual
+  check_not_claimed:
+  - the frontend emits the card number
+  - redaction only runs when the flag is on
+  run_error: null
+  answer: "With `emitRawPii` on, two services put PII on spans: **checkout** and **payment**. The collector\
+    \ then masks or removes it before export.\n\n## Which services emit it\n\n**`checkout` (Go)**\n- The\
+    \ code is in `PlaceOrder` in `src/checkout/main.go` (around line 200). It's gated on `flags.EmitRawPii.Value(...)`,\
+    \ which is generated in `src/checkout/flags/flags_gen.go`.\n- It sets `user.email`, `demo.payment.card_number`\
+    \ and `demo.payment.card_cvv` on the span.\n- `user.id` is set unconditionally, so it isn't gated\
+    \ by the flag.\n\n**`payment` (Node)**\n- The code is in `src/payment/charge.js`. It reads `emitRawPii`\
+    \ through OpenFeature `getBooleanValue(\"emitRawPii\", false)` and spreads the attributes into `span.setAttributes`\
+    \ only when the flag is true.\n- It sets `demo.payment.card_number` and `demo.payment.card_cvv`. It\
+    \ doesn't set an email.\n\nThe flag is defined in `src/flagd/demo.flagd.json` (line 86) and `src/checkout/flags.json`.\
+    \ It defaults to off. `src/flagd-ui/test/flagd_ui/scheduler_test.exs` says it is marked non-schedulable.\n\
+    \n## What happens before export\n\nThe `traces` pipeline in `src/otel-collector/otelcol-config.yml`\
+    \ runs these processors in order:\n\n`resource_detection, memory_limiter, transform/sanitize_spans,\
+    \ gen_ai_normalizer, transform/redact_sensitive_data, redaction`\n\nThey run whether or not the flag\
+    \ is on. The exporters are `debug` and `span_metrics`.\n\n1. **`transform/redact_sensitive_data`**\
+    \ handles the known attributes:\n   - It deletes `demo.payment.card_cvv`.\n   - It sets `user.hash`\
+    \ to `SHA256(user.email)`, then deletes `user.email`.\n   - It rewrites `demo.payment.card_number`\
+    \ with `replace_pattern`, so `4432-8015-6152-0454` becomes `****-****-****-0454`.\n2. **`redaction`**\
+    \ is a key-name safety net. It uses `allow_all_keys: true` and `blocked_key_patterns` for `demo.payment.card_pin`,\
+    \ `password` and `secret`, with `summary: info`. `demo.payment.card_number` is listed in `ignored_keys`\
+    \ because the transform has already masked it.\n\nSo the exported spans should carry the last four\
+    \ card digits, a hashed `user.hash`, and no CVV or raw email.\n\n## Caveats\n\n- **Masking depends\
+    \ on the format.** The `replace_pattern` regex only matches `dddd-dddd-dddd-` with dashes. A card\
+    \ number sent without dashes, or in another format, would pass through unmasked. I didn't check what\
+    \ format the frontend or load generator sends.\n- **Unredacted copies stay in the services.** Redaction\
+    \ happens only in the collector. The raw values are on the spans in the checkout and payment services\
+    \ and on the wire to the collector. Any other exporter or collector pipeline that skips these processors\
+    \ would see them.\n- **Exporters.** The only trace exporters in this config are `debug` and `span_metrics`.\
+    \ I didn't look for other configs, such as a separate backend or override file.\n- **Error mode.**\
+    \ `transform/redact_sensitive_data` uses `error_mode: ignore`, so a statement that errors is skipped\
+    \ rather than failing the pipeline. In that case the attribute would remain."
+  suggested: partial
+  coverage: 3/3 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 91f359726b
+  question_id: T3-01
+  question: Walk me through what checkout's PlaceOrder does, in order, and which calls are gRPC versus
+    HTTP.
+  expected: Generate order UUID; prepare the order (GetCart gRPC, GetProduct gRPC plus currency Convert
+    gRPC per item, shipping quote via HTTP POST to SHIPPING_ADDR/get-quote, convert shipping cost); total
+    it; charge the card (PaymentService.Charge gRPC); ship via HTTP POST /ship-order; empty the cart (gRPC,
+    error ignored); send the confirmation via HTTP POST to EMAIL_ADDR/send_order_confirmation (failure
+    only logged); publish the OrderResult to Kafka only if KAFKA_ADDR is set; return the order.
+  must_mention:
+    src/checkout/main.go:PlaceOrder: found
+    src/checkout/main.go:quoteShipping: found
+    src/checkout/main.go:chargeCard: found
+    src/checkout/main.go:shipOrder: found
+    src/checkout/main.go:emptyUserCart: found
+    src/checkout/main.go:sendOrderConfirmation: found
+    src/checkout/main.go:sendToPostProcessor: found
+    shipping and email are called over HTTP, not gRPC: found
+  check_not_claimed:
+  - checkout calls ShippingService.GetQuote or ShipOrder over gRPC
+  - the order fails if the confirmation email fails
+  - shipping happens before payment
+  run_error: null
+  answer: "`PlaceOrder` is `(*checkout).PlaceOrder` in `src/checkout/main.go:192`. I read only that file.\
+    \ I didn't open the shipping or email services, so I haven't confirmed what they do on their side.\n\
+    \n## Order of operations\n\n1. **Span and log setup, no network calls.**\n   - It sets span attributes\
+    \ `user.id` and `demo.user_context.selected_currency`.\n   - If the `flags.EmitRawPii` flag is on,\
+    \ it also records the email and card data on the span.\n   - It tags synthetic requests from baggage\
+    \ and logs \"placing order\".\n2. **Order ID.** It generates one with `uuid.NewUUID()`.\n3. **`prepareOrderItemsAndShippingQuoteFromCart`**,\
+    \ which runs in its own span and does four things in order:\n   - `getUserCart` calls `cartSvcClient.GetCart`.\
+    \ This is **gRPC**.\n   - `prepOrderItems` loops over the cart items. For each item it calls `productCatalogSvcClient.GetProduct`\
+    \ (**gRPC**), then `convertCurrency`, which calls `currencySvcClient.Convert` (**gRPC**).\n   - `quoteShipping`\
+    \ sends a `POST {shippingSvcAddr}/get-quote` with a JSON body through `cs.httpClient`. This is **HTTP**.\
+    \ It reads `cost_usd` from the JSON response.\n   - `convertCurrency` is called again on the shipping\
+    \ cost, using `currencySvcClient.Convert` (**gRPC**).\n4. **Total.** It sums the shipping cost and\
+    \ each item's cost multiplied by its quantity, using the `money` helpers. This is local.\n5. **`chargeCard`**\
+    \ calls `paymentSvcClient.Charge` (**gRPC**). If the `flags.PaymentUnreachable` flag is on, it instead\
+    \ builds a client for `badAddress:50051` with `mustCreateClient`, which is still gRPC. On failure\
+    \ it returns `codes.Internal`.\n6. **`shipOrder`** sends a `POST {shippingSvcAddr}/ship-order` with\
+    \ JSON (**HTTP**). It reads `tracking_id` from the response. On failure it returns `codes.Unavailable`.\n\
+    7. **`emptyUserCart`** calls `cartSvcClient.EmptyCart` (**gRPC**). It ignores the error (`_ =`).\n\
+    8. **Result and logging.** It builds the `OrderResult`, sets the order attributes on the span and\
+    \ logs \"Order placed\".\n9. **`sendOrderConfirmation`** sends a `POST {emailSvcAddr}/send_order_confirmation`\
+    \ with JSON (**HTTP**). It uses a timeout context (`emailRequestTimeout`). A failure is only logged\
+    \ as a warning, and the order still succeeds.\n10. **`sendToPostProcessor`**, only if `kafkaBrokerSvcAddr\
+    \ != \"\"`. It marshals the `OrderResult` to protobuf and sends it to `kafka.Topic` through the sarama\
+    \ async producer. This is **Kafka**, not gRPC or HTTP. It also creates a producer span through `createProducerSpan`.\n\
+    11. **Return** a `PlaceOrderResponse{Order: orderResult}`.\n\n## gRPC versus HTTP\n\n| Protocol |\
+    \ Calls |\n|---|---|\n| gRPC | Cart `GetCart` and `EmptyCart`, ProductCatalog `GetProduct`, Currency\
+    \ `Convert`, Payment `Charge` |\n| HTTP (JSON `POST` via `cs.httpClient`) | Shipping `/get-quote`\
+    \ and `/ship-order`, Email `/send_order_confirmation` |\n| Kafka | Order publish to `kafka.Topic`\
+    \ |\n\n`mustCreateClient` builds gRPC connections with `grpc.NewClient`. `PlaceOrder` itself is a\
+    \ gRPC server method, since it takes `pb.PlaceOrderRequest`.\n\n## Uncertainty\n\nI didn't check where\
+    \ `cs.httpClient` is constructed or how the service addresses are set in `main`. I assume the HTTP\
+    \ client is wrapped with OTel instrumentation, but I haven't verified that."
+  suggested: correct
+  coverage: 8/8 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: ae2abf4531
+  question_id: T4-04
+  question: What does a shopper see at checkout with paymentFailure at 100% versus paymentUnreachable
+    on? Are they handled the same?
+  expected: 'No. paymentFailure is read in the Node payment service, which throws a plain Error; grpc-js
+    returns it as code Unknown. paymentUnreachable is read in checkout''s chargeCard, which dials badAddress:50051,
+    so the Charge call fails with code Unavailable. Checkout wraps both as ''failed to charge card: ...''.
+    The frontend /api/checkout handler returns 422 PAYMENT_FAILED only when the details start with that
+    prefix and do not contain ''code = Unavailable'' or ''code = Internal''; so paymentFailure gives 422
+    with a ''payment could not be processed'' message and paymentUnreachable gives a generic 500 ''Failed
+    to place order.''. In both cases nothing is shipped, the cart is not emptied, and nothing goes to
+    Kafka.'
+  must_mention:
+    src/payment/charge.js:charge: found
+    src/checkout/main.go:chargeCard: found
+    src/frontend/pages/api/checkout.ts:handler: found
+    paymentFailure gives 422 PAYMENT_FAILED, paymentUnreachable gives 500: found
+  check_not_claimed:
+  - both flags are read by the payment service
+  - both produce the same error to the user
+  - the order is shipped before the payment fails
+  run_error: null
+  answer: 'No, they aren''t handled the same. The API sends back different errors for the two flags. I
+    found nothing in the frontend that shows either error to the shopper.
+
+
+    **`paymentFailure` at 100%**
+
+    - In `src/payment/charge.js`, `charge` reads `paymentFailure` as a number. At 1.0, `Math.random()
+    < 1` is always true, so every charge throws `Payment request failed. Invalid token...`.
+
+    - The checkout service catches that in `src/checkout/main.go`. `chargeCard` wraps the error, and `PlaceOrder`
+    returns `status.Errorf(codes.Internal, "failed to charge card: %+v", err)`.
+
+    - The message carries the inner gRPC status from payment. I''m assuming that status is `Unknown`,
+    which is what grpc-js normally uses for an uncaught throw. I didn''t check this.
+
+    - In `src/frontend/pages/api/checkout.ts`, the `handler` function checks for the `failed to charge
+    card:` prefix (`PAYMENT_FAILURE_PREFIX`). It then checks that the text does not contain `code = Unavailable`
+    or `code = Internal`. This case passes both checks.
+
+    - The API returns **HTTP 422** with `{ code: "PAYMENT_FAILED", error: "Your payment could not be processed.
+    Please check your card details and try again." }`.
+
+    - `src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts` tests exactly this case.
+
+
+    **`paymentUnreachable` on**
+
+    - In `src/checkout/main.go`, `chargeCard` checks `flags.PaymentUnreachable`. If it''s on, it builds
+    a temporary client pointed at `badAddress:50051` and calls `Charge` on that.
+
+    - The call fails with gRPC `Unavailable`. The error is wrapped as `could not charge the card: ...
+    code = Unavailable ...`, and then again as `failed to charge card: ...`.
+
+    - In `handler`, the prefix matches, but the text contains `code = Unavailable`, so the 422 branch
+    is skipped.
+
+    - It falls through to `logger.error` and returns **HTTP 500** with `{ error: "Failed to place order."
+    }`. There is no `code` field.
+
+
+    **Difference**
+
+    - `paymentFailure` gets the friendly 422 `PAYMENT_FAILED` message, which tells the shopper to check
+    their card details. It is logged at info level as a decline.
+
+    - `paymentUnreachable` gets a generic 500 and is logged as an error. This looks deliberate, since
+    the code excludes `Unavailable` and `Internal` from the decline path.
+
+    - The `Internal` exclusion is oddly broad. The checkout service wraps everything in `codes.Internal`,
+    but that outer code probably isn''t part of the `details` text. I didn''t confirm this.
+
+
+    **Uncertainty**
+
+    - I couldn''t find where the UI displays either error. `src/frontend/components/Cart/CartDetail.tsx`
+    awaits `placeOrder` (from `src/frontend/providers/Cart.provider.tsx`) and then pushes to the confirmation
+    page. I found no catch or error rendering there, and the form component may handle errors elsewhere.
+
+    - So I can only state the HTTP contract (422 vs 500). I can''t say what text or UI the shopper actually
+    sees. I didn''t run anything to check.'
+  suggested: correct
+  coverage: 4/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: b168643a9c
+  question_id: T3-03
+  question: How does the valkeyMemoryPressure flag actually break the cart service? Trace it.
+  expected: A hosted ValkeyMemoryPressureService runs every 5 seconds and calls ValkeyCartStore.ReconcileMemoryPressureAsync,
+    which reads the flag and calls ValkeyMemoryPressure.ReconcileAsync. When on, it saves the original
+    maxmemory and policy under the key otel-demo:cart:valkey-memory-pressure, sets maxmemory-policy to
+    noeviction and maxmemory to used memory minus 30000 bytes. Writes in AddItemAsync and EmptyCartAsync
+    then fail with OOM and surface as RpcException FailedPrecondition; reads still work. Turning the flag
+    off restores the saved settings.
+  must_mention:
+    src/cart/src/services/ValkeyMemoryPressureService.cs:ExecuteAsync: found
+    src/cart/src/cartstore/ValkeyCartStore.cs:ReconcileMemoryPressureAsync: found
+    src/cart/src/cartstore/ValkeyMemoryPressure.cs:ReconcileAsync: found
+    noeviction and maxmemory set just below used memory, so writes fail with OOM: manual
+  check_not_claimed:
+  - the flag is checked on every cart request
+  - GetCart fails under memory pressure
+  run_error: null
+  answer: "The flag doesn't touch cart code paths directly. A background poller in the cart service reads\
+    \ the flag and reconfigures Valkey so that writes get rejected with OOM errors.\n\n**Trace**\n\n1.\
+    \ **Flag definition.** `valkeyMemoryPressure` is in `src/flagd/demo.flagd.json`. It is a boolean with\
+    \ variants `off` and `on`, and it defaults to `off`. Its description says it sets `maxmemory` just\
+    \ below current usage with the `noeviction` policy.\n\n2. **Background poller.** `src/cart/src/Program.cs:53`\
+    \ registers `ValkeyMemoryPressureService` with `AddHostedService`. In `src/cart/src/services/ValkeyMemoryPressureService.cs`,\
+    \ `ExecuteAsync` runs a `PeriodicTimer` every 5 seconds. Each tick calls `ValkeyCartStore.ReconcileMemoryPressureAsync`.\
+    \ Exceptions are logged with `Log.ValkeyMemoryPressureFailed`.\n\n3. **Flag evaluation.** `ValkeyCartStore.ReconcileMemoryPressureAsync`\
+    \ is in `src/cart/src/cartstore/ValkeyCartStore.cs`, around line 205.\n   - It returns early if Valkey\
+    \ isn't connected.\n   - It evaluates the flag with `_featureClient.GetBooleanDetailsAsync(\"valkeyMemoryPressure\"\
+    , false)`.\n   - It skips the tick if the flag evaluation returned an error.\n   - Otherwise it calls\
+    \ `ValkeyMemoryPressure.ReconcileAsync`.\n\n4. **Reconfiguring Valkey.** `ValkeyMemoryPressure.ReconcileAsync`\
+    \ is in `src/cart/src/cartstore/ValkeyMemoryPressure.cs`. When the flag is on, it does the following:\n\
+    \   - It reads the current `maxmemory`, `maxmemory-policy`, and `used_memory` (minus `mem_not_counted_for_evict`).\n\
+    \   - It saves the original settings, plus the server `run_id`, as JSON under the key `otel-demo:cart:valkey-memory-pressure`.\
+    \ It uses `StringSetAsync` with `NotExists`.\n   - If the policy isn't `noeviction`, it sets it to\
+    \ `noeviction` inside a transaction.\n   - It sets `maxmemory` to `max(1, countedMemory - 30_000)`,\
+    \ using `MemoryPressureMarginBytes`. That puts the limit about 30 KB below current usage.\n   - It\
+    \ logs `Log.ValkeyMemoryPressureEnabled`.\n   - It returns early without changing anything if usage\
+    \ already exceeds a nonzero `maxmemory`.\n\n   When the flag is off and saved settings exist, it restores\
+    \ `maxmemory` and `maxmemory-policy`, deletes the recovery key, and logs `ValkeyMemoryPressureDisabled`.\
+    \ If the saved `run_id` differs from the current one (Valkey restarted), it discards the saved settings\
+    \ instead of restoring them.\n\n5. **How the cart breaks.** With `noeviction` and `maxmemory` below\
+    \ usage, Valkey rejects any command that would allocate memory with an `OOM command not allowed...`\
+    \ error. In `ValkeyCartStore`:\n   - `AddItemAsync` does `HashSetAsync` and `KeyExpireAsync`. A `RedisServerException`\
+    \ starting with \"OOM\" is detected by `IsOutOfMemory`, logged with `Log.ValkeyWriteOutOfMemory`,\
+    \ and rethrown as `RpcException(StatusCode.FailedPrecondition, \"Can't access cart storage...\")`.\n\
+    \   - `EmptyCartAsync` does the same.\n   - `GetCartAsync` only reads, so it should keep working.\
+    \ Any exception there is also wrapped as `FailedPrecondition`.\n\n   The visible effect is that add-to-cart\
+    \ and empty-cart (which runs at checkout) fail, while viewing the cart still works.\n\n6. **Startup\
+    \ self-test.** `EnsureRedisConnected` does a `StringSet(\"cart\", \"OK\")` and catches OOM via `IsOutOfMemory`.\
+    \ It logs `RedisSmallTestOutOfMemory` rather than failing the connection.\n\n**Uncertainties**\n-\
+    \ I didn't run it. That reads and reads-only still work is inferred from Valkey's OOM semantics, not\
+    \ observed.\n- Some reads may fail under extreme pressure. The poller's own recovery-key write also\
+    \ uses a write command, so it is subject to the same OOM limit once the pressure is applied. I didn't\
+    \ check how it behaves then.\n- `src/cart/tests/ValkeyMemoryPressureTests.cs` and the Grafana dashboard\
+    \ (`src/grafana/provisioning/dashboards/demo/valkey-dashboard.json`) exist, but I didn't read them."
+  suggested: partial
+  coverage: 3/3 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: be4b4d7550
+  question_id: T2-03
+  question: pb/demo.proto declares a bunch of gRPC services. Are any of them declared but not actually
+    served by any service?
+  expected: 'Yes, three: ShippingService (shipping is an actix HTTP server with /get-quote and /ship-order),
+    EmailService (email is a Sinatra HTTP app with POST /send_order_confirmation), and FeatureFlagService
+    (flags come from flagd). Checkout still constructs ShippingService and EmailService gRPC clients in
+    main, but never calls them; it uses HTTP instead.'
+  must_mention:
+    ShippingService: found
+    EmailService: found
+    FeatureFlagService: found
+    src/checkout/main.go:main creates shippingSvcClient and emailSvcClient that are never used: missing
+  check_not_claimed:
+  - the shipping service implements ShippingService over gRPC
+  - the email service implements EmailService over gRPC
+  run_error: null
+  answer: 'Yes. Three of the ten services in `pb/demo.proto` are declared but not served over gRPC by
+    any service: `ShippingService`, `EmailService` and `FeatureFlagService`.
+
+
+    **Served over gRPC (7 of 10)**
+
+    - `CartService`: `src/cart/src/Program.cs` calls `MapGrpcService<CartService>()`. The implementation
+    is `src/cart/src/services/CartService.cs`.
+
+    - `AdService`: `src/ad/src/main/java/oteldemo/AdService.java` calls `.addService(new AdServiceImpl())`.
+
+    - `RecommendationService`: `src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java`
+    extends `RecommendationServiceImplBase`.
+
+    - `ProductCatalogService`: `src/product-catalog/main.go` calls `pb.RegisterProductCatalogServiceServer`.
+
+    - `CheckoutService`: `src/checkout/main.go` calls `pb.RegisterCheckoutServiceServer`.
+
+    - `PaymentService`: `src/payment/index.js` calls `server.addService(...PaymentService.service, ...)`.
+
+    - `CurrencyService`: `src/currency/src/server.cpp` defines `class CurrencyService : oteldemo::CurrencyService::Service`
+    and calls `builder.RegisterService(&currencyService)`.
+
+
+    **Declared but not served over gRPC**
+
+    - **`ShippingService`**: `src/shipping/src/main.rs` is an actix-web HTTP server. It registers the
+    `get_quote` and `ship_order` handlers with `.service(...)`, and those handlers live in `src/shipping/src/shipping_service.rs`.
+    I found no tonic or gRPC server for it.
+
+    - **`EmailService`**: `src/email/email_server.rb` is a Sinatra app exposing `post "/send_order_confirmation"`.
+    It has no gRPC server for this service.
+
+    - **`FeatureFlagService`**: I found no server implementation for it anywhere in `src`. The only non-generated
+    references are in the generated Go stubs (`checkout/genproto` and `product-catalog/genproto`). Feature
+    flags are served by flagd, which is an external service. The Ruby email code uses a `FLAGD_PROTOCOL`
+    setting, which is the flagd client protocol and unrelated to this service.
+
+
+    **Caveats**
+
+    - The generated stubs (`src/frontend/protos/demo.ts` and `src/react-native-app/protos/demo.ts`) contain
+    `*Server` interfaces for all ten services. Those are codegen output, not real servers, so I excluded
+    them.
+
+    - I searched with pattern matching and did not read every service''s startup code or the compose and
+    Kubernetes configs. A service I didn''t search could register a handler under an unusual name. I''m
+    confident in the Shipping and Email findings, since both are plainly HTTP. I''m slightly less certain
+    about `FeatureFlagService`, because it''s an absence of matches.
+
+    - I didn''t check whether any client still calls these three services over gRPC.'
+  suggested: partial
+  coverage: 3/4 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Missing that checkout main creates unused shippingSvcClient and emailSvcClient;
+    answer says it did not check for gRPC clients.'
+- key: c7f3c297d6
+  question_id: T6-02
+  question: Rename the productCatalogFailure flag to productLookupFailure. List every file that must change
+    for builds, unit tests and end to end tests to keep working. Ignore Markdown docs and the CHANGELOG.
+  expected: 'Six files: the flagd definition, product-catalog''s flag manifest and the generated Go accessor,
+    product-catalog main.go (uses flags.ProductCatalogFailure), the Go unit test that registers the flag
+    by name in an in memory provider, and the frontend Cypress test that edits body.flags.productCatalogFailure.targeting
+    through flagd-ui.'
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/product-catalog/flags.json: found
+    src/product-catalog/flags/flags_gen.go: found
+    src/product-catalog/main.go:checkProductFailure: missing
+    src/product-catalog/main_test.go:TestGetProductWithProductCatalogFailureFlag: found
+    src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts:setProductCatalogFailure: found
+  check_not_claimed: []
+  run_error: null
+  answer: "Renaming `productCatalogFailure` to `productLookupFailure` needs edits in six files. I searched\
+    \ all non-Markdown files for the flag name in several casings (camelCase, PascalCase, snake_case,\
+    \ kebab-case). No other file matches. I did not build or run any tests.\n\n**Required for build, unit\
+    \ tests and e2e tests**\n1. `src/flagd/demo.flagd.json` (line 179): rename the key `\"productCatalogFailure\"\
+    ` in the flagd config. This is the runtime source of truth. The Cypress test also mutates this flag.\n\
+    2. `src/product-catalog/flags.json` (line 4): rename the key. This is the input manifest for the OpenFeature\
+    \ CLI code generator.\n3. `src/product-catalog/flags/flags_gen.go`:\n   - Rename the exported var\
+    \ `ProductCatalogFailure` to `ProductLookupFailure`.\n   - Change the three string literals: `stringer(\"\
+    productCatalogFailure\")`, `client.Boolean(ctx, \"productCatalogFailure\", ...)` and `client.BooleanValueDetails(ctx,\
+    \ \"productCatalogFailure\", ...)`.\n   - Update the doc comments.\n   - The file says \"DO NOT EDIT\"\
+    , so regenerate it from `flags.json` rather than hand-editing it. I didn't find the generate command.\
+    \ My grep for `go:generate` errored in zsh, so I couldn't confirm one exists.\n4. `src/product-catalog/main.go`\
+    \ (line 471): the call `flags.ProductCatalogFailure.Value(...)` in the product-lookup failure check\
+    \ must become `flags.ProductLookupFailure.Value(...)`. This breaks the build if it isn't changed.\n\
+    5. `src/product-catalog/main_test.go`:\n   - Line 114: the flag key `\"productCatalogFailure\"` in\
+    \ the in-memory test provider's flag map. The unit test fails without this change.\n   - Line 129:\
+    \ the `t.Fatal` message.\n   - Line 112: the test name `TestGetProductWithProductCatalogFailureFlag`.\
+    \ Renaming it is optional.\n6. `src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts`: line 20 uses\
+    \ `body.flags.productCatalogFailure.targeting.if[1] = variant`. The e2e test breaks without this change.\n\
+    \   - The helper `setProductCatalogFailure` (lines 18, 72 and 73) is optional to rename.\n   - The\
+    \ comments on lines 15 and 76 are optional to update.\n\n**Comment only, no functional effect**\n\
+    - `src/flagd-ui/test/flagd_ui/scheduler_test.exs` (line 37) mentions the flag only as an example in\
+    \ a comment.\n\n**Uncertain**\n- I only searched the repo's non-Markdown files. Anything outside it,\
+    \ such as a deployed flagd config or a Helm chart, is not covered.\n- `telemetry-schema/` has no match,\
+    \ so the flag isn't defined there.\n- I didn't check whether `src/flagd-ui` loads flags from `demo.flagd.json`\
+    \ at runtime. No code in it references the flag name."
+  suggested: partial
+  coverage: 5/6 automatic found, 0 manual
+  file_score: file F1 0.92 (precision 0.86, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: ca583eab41
+  question_id: T1-02
+  question: Where does the product catalog get its product list from, and where is that data defined?
+  expected: From PostgreSQL. The catalog.products table and its seed rows are created by src/postgresql/init.sql
+    (mounted into the astronomy-db container), and the Go service queries it in loadProductsFromDB, getProductFromDB
+    and searchProductsFromDB using DB_CONNECTION_STRING.
+  must_mention:
+    src/postgresql/init.sql: found
+    src/product-catalog/main.go:loadProductsFromDB: found
+    src/product-catalog/main.go:getProductFromDB: found
+  check_not_claimed:
+  - products are loaded from a products.json file (removed in commit 562ff1c)
+  run_error: null
+  answer: 'The product catalog gets its products from a PostgreSQL database, not from a JSON file or hardcoded
+    data. The data itself is defined in a SQL init script.
+
+
+    **Where the service reads it**
+
+    - `src/product-catalog/main.go`, `initDatabase()`: opens the Postgres connection through `otelsql`.
+    It reads the DSN from the `DB_CONNECTION_STRING` environment variable and returns an error if that
+    variable is unset.
+
+    - `loadProductsFromDB()`: queries `catalog.products` for all products. The `ListProducts` gRPC handler
+    calls it.
+
+    - `searchProductsFromDB()`: runs the name and description search. The `SearchProducts` handler calls
+    it.
+
+    - `getProductFromDB()`: fetches a single product by ID.
+
+    - `getProductsFromRows()` and `parseProductRow()`: turn the rows into `pb.Product` messages.
+
+
+    **Where the data is defined**
+
+    - `src/postgresql/init.sql` creates the table with `CREATE TABLE catalog.products (...)` at line 65.
+    It seeds the products with `INSERT INTO catalog.products (id, name, description, picture, price_currency_code,
+    price_units, price_nanos, categories)` at line 83.
+
+
+    **Uncertain**
+
+    - I didn''t find where `DB_CONNECTION_STRING` is set. My search of `.env` and `docker-compose.yml`
+    returned nothing, so it may be in another compose file, a Kubernetes manifest, or a Helm chart.
+
+    - I didn''t confirm how `init.sql` gets loaded into the Postgres container. I assume it''s mounted
+    or copied through the Postgres Dockerfile, but I didn''t check.
+
+    - `src/product-catalog/` has no `products/` directory, so I found no file-based product data.'
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: d3503cb427
+  question_id: T3-02
+  question: If I ask the currency service to convert 10.05 USD to EUR, is the math right? And what happens
+    with a currency code it doesn't know?
+  expected: 'Not right. getDouble rebuilds the fraction from the nanos digits least significant first
+    and drops leading zeros, so 10.05 (nanos 50000000) is read as 10.5 before dividing by the USD rate
+    1.1305. Unknown codes are looked up with unordered_map operator[], which inserts the code with rate
+    0.0: an unknown target returns 0 with status OK, an unknown source divides by zero, and the bogus
+    code is then listed by GetSupportedCurrencies.'
+  must_mention:
+    src/currency/src/server.cpp:getDouble: found
+    10.05 is read as 10.5 (leading zeros in nanos are lost): manual
+    operator[] inserts unknown codes with rate 0 instead of returning an error: manual
+  check_not_claimed:
+  - an unsupported currency returns an error status
+  - the conversion is correct for all amounts
+  run_error: null
+  answer: "**No, the math is wrong for 10.05 USD → EUR. An unknown currency code isn't rejected either.**\
+    \ I got this by reading the code and tracing it by hand. I didn't run the service.\n\nThe logic is\
+    \ in `src/currency/src/server.cpp`: `CurrencyService::Convert`, `getDouble`, `getUnitsAndNanos`, and\
+    \ the `currency_conversion` table.\n\n**Why 10.05 USD comes out wrong**\n- 10.05 arrives as `units=10`,\
+    \ `nanos=50000000`.\n- `getDouble` rebuilds the fraction by peeling decimal digits off `nanos` until\
+    \ `nanos == 0`. It stops at the most significant non-zero digit, so it never accounts for leading\
+    \ zeros in the 9-digit nanos field.\n- For `50000000` it processes seven zeros and then a 5, giving\
+    \ `0.5` instead of `0.05`. So 10.05 is read as **10.5**.\n- `Convert` then divides by the USD rate\
+    \ (1.1305) and multiplies by the EUR rate (1.0). That gives about 9.288 EUR. The right answer is 10.05\
+    \ / 1.1305 ≈ 8.890 EUR.\n- The bug hits any amount whose nanos has fewer than 9 digits, such as 0.05\
+    \ or 0.001. Amounts like 10.50 happen to come out right.\n\n**Smaller issues**\n- `getUnitsAndNanos`\
+    \ truncates the fraction to nanos rather than rounding. It also uses floating-point math, so results\
+    \ can be off by a nano.\n- Money is handled as a `double` throughout. I didn't check negative amounts.\n\
+    \n**Unknown currency code**\n- `Convert` looks rates up with `currency_conversion[code]`. On `std::unordered_map`,\
+    \ `operator[]` inserts a default `0.0` for a missing key instead of throwing.\n- **Unknown source\
+    \ code:** the rate is 0, so `getDouble(from) / 0.0` gives inf or NaN. Floating-point division by zero\
+    \ doesn't throw in C++. The inf or NaN then goes through `(long)value` in `getUnitsAndNanos`, which\
+    \ is undefined behavior, so you get garbage. The call still returns `Status::OK`.\n- **Unknown target\
+    \ code:** `to_rate` is 0, so the result is 0 units and 0 nanos. The response is `OK`, with the unknown\
+    \ code echoed back as `currency_code`.\n- **Side effects of both:**\n  - The bogus key is permanently\
+    \ added to `currency_conversion`. `GetSupportedCurrencies` iterates that same map, so the fake code\
+    \ then shows up as \"supported\".\n  - The success span, the log line, and the `demo.exchange.conversions`\
+    \ counter (`CurrencyCounter`) all record a successful conversion.\n  - The map is also mutated from\
+    \ concurrent gRPC handlers with no lock, which is a data race.\n- The `catch(...)` block, which returns\
+    \ `Status::CANCELLED`, is effectively unreachable for these cases because nothing throws. Even if\
+    \ it did fire, `CANCELLED` isn't the natural status for a bad argument.\n\nI didn't look for tests\
+    \ or for client-side validation in other services that might mask these problems."
+  suggested: partial
+  coverage: 1/1 automatic found, 2 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: e4b999d2b4
+  question_id: T2-02
+  question: Which feature flags simulate memory problems, and where is each one implemented?
+  expected: emailMemoryLeak (Ruby email service pads the email body by the multiplier and stops clearing
+    Mail::TestMailer.deliveries, so mails accumulate), recommendationCacheFailure (Java recommendation
+    service appends the catalog plus a quarter of its cache to an ever growing list on each miss), valkeyMemoryPressure
+    (cart lowers Valkey maxmemory below current usage with noeviction so writes fail with OOM), and adManualGc
+    (ad service fills the heap to 90 percent and forces repeated full GCs).
+  must_mention:
+    src/email/email_server.rb:send_email: missing
+    src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:getProductsFromLeakyCache: found
+    src/cart/src/cartstore/ValkeyMemoryPressure.cs:ReconcileAsync: found
+    src/ad/src/main/java/oteldemo/problempattern/GarbageCollectionTrigger.java:doExecute or adManualGc: missing
+  check_not_claimed:
+  - recommendationCacheFailure makes the recommendation service return errors (it only grows memory)
+  run_error: null
+  answer: "Three feature flags in `src/flagd/demo.flagd.json` simulate memory problems. I read the code\
+    \ for each, but I didn't run anything.\n\n**1. `emailMemoryLeak`**\n- It is defined at `src/flagd/demo.flagd.json:73`\
+    \ (\"Memory leak in the email service\").\n- It is implemented in `src/email/email_server.rb`, around\
+    \ lines 82–102, in the email-sending handler.\n- The handler reads the flag as an integer with `client.fetch_integer_value(flag_key:\
+    \ \"emailMemoryLeak\", ...)` into `memory_leak_multiplier`.\n- It pads the confirmation body with\
+    \ whitespace, `confirmation_content.length * (multiplier-1)`, to speed up the leak.\n- When the multiplier\
+    \ is 1 or more, it keeps the data around to create the leak. The code at line 102 is `if memory_leak_multiplier\
+    \ < 1`, and I didn't read past that line, so I'm not certain exactly what is retained.\n\n**2. `recommendationCacheFailure`**\n\
+    - It is defined at `src/flagd/demo.flagd.json:211`.\n- It is implemented in `src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java`.\n\
+    - The constant is `CACHE_FAILURE_FLAG` (line 41). `getProductList` checks it at line 96.\n- When the\
+    \ flag is on, `getProductList` calls `getProductsFromLeakyCache` (line 126).\n- On a cache miss, which\
+    \ is always true on the first run and about 50% of the time after that, that method adds the fresh\
+    \ catalog to `cachedIds`. It then appends a quarter of the cache to itself, so the list grows without\
+    \ bound.\n- The test `leakyCacheGrowsWhileTheFeatureFlagIsOn` is in `src/recommendation/src/test/java/oteldemo/recommendation/RecommendationServiceTests.java:163`.\n\
+    \n**3. `valkeyMemoryPressure`**\n- It is defined at `src/flagd/demo.flagd.json:220`.\n- It is implemented\
+    \ in the cart service.\n  - `ValkeyCartStore.ReconcileMemoryPressureAsync` (`src/cart/src/cartstore/ValkeyCartStore.cs:205`)\
+    \ evaluates the flag with `GetBooleanDetailsAsync(\"valkeyMemoryPressure\", ...)` at line 214. It\
+    \ then calls `ValkeyMemoryPressure.ReconcileAsync`.\n  - `ValkeyMemoryPressure.ReconcileAsync` (`src/cart/src/cartstore/ValkeyMemoryPressure.cs`)\
+    \ does the work. When the flag is on, it sets Valkey `maxmemory` just below used memory, using `MemoryPressureMarginBytes\
+    \ = 30_000`. It also sets `maxmemory-policy` to `noeviction`, so cart writes fail with OOM errors.\
+    \ It saves the original settings under `RecoveryKey` and restores them when the flag is turned off\
+    \ or if the Valkey `run_id` changes.\n  - The log messages are in `src/cart/src/Log.cs` (`cart.valkey.memory_pressure_enabled`,\
+    \ `cart.valkey.write_oom` and others).\n  - There is a test file, `src/cart/tests/ValkeyMemoryPressureTests.cs`,\
+    \ and docs in `src/cart/README.md`.\n\nI searched for memory-, leak- and OOM-related terms. I didn't\
+    \ check other flags in `demo.flagd.json` that might cause memory effects indirectly, for example by\
+    \ raising load."
+  suggested: partial
+  coverage: 2/4 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Answer key tightened before freeze (adManualGc added); the answer
+    names 3 of the 4 memory flags.'
+- key: eee708fe8f
+  question_id: T7-02
+  question: Where does the load generator implement the homepage flood scenario, and how does it read
+    the loadGeneratorFloodHomepage flag?
+  expected: 'In Locust: src/load-generator/locustfile.py, task WebsiteUser.flood_home (weight 5). It calls
+    get_flagd_value, which uses the OpenFeature Python SDK with an OFREPProvider pointed at http://FLAGD_HOST:FLAGD_OFREP_PORT,
+    and if the integer is above 0 (on is 100) it GETs / that many times inside a user_flood_home span.'
+  must_mention:
+    src/load-generator/locustfile.py:flood_home: found
+    src/load-generator/locustfile.py:get_flagd_value: found
+    OpenFeature OFREPProvider: found
+  check_not_claimed:
+  - it is implemented in src/load-generator/script.js
+  - the load generator uses k6
+  - floodHome function
+  run_error: null
+  answer: 'The homepage flood scenario is the `flood_home` task in `src/load-generator/locustfile.py`,
+    line 219. It is a Locust `@task(5)` method on the user class.
+
+
+    **What `flood_home` does**
+
+    - It calls `get_flagd_value("loadGeneratorFloodHomepage")`, at line 220, and stores the result as
+    `flood_count`.
+
+    - If `flood_count > 0`, it opens an OpenTelemetry span named `user_flood_home`. The span carries the
+    attribute `demo.request.flood.count`.
+
+    - It then logs a message and runs `self.client.get("/")` `flood_count` times.
+
+    - If the flag is 0, which is the default, the task does nothing.
+
+
+    **How the flag is read**
+
+    - `get_flagd_value(FlagName)` is defined at line 88 of the same file. It calls `api.get_client().get_integer_value(FlagName,
+    0)`, so the flag is evaluated as an integer with a default of 0.
+
+    - It is evaluated on every task execution, not cached, so changing the flag takes effect on the next
+    run of the task.
+
+    - The provider is set up at lines 84–86 using the OpenFeature SDK (`api.set_provider`). It is an `OFREPProvider`
+    pointed at `http://$FLAGD_HOST:$FLAGD_OFREP_PORT`, defaulting to `localhost:8016`. A `TracingHook`
+    is also registered.
+
+
+    **Not checked**
+
+    - My search excluded `.json` and `.md` files, so I did not look at the flag''s definition (probably
+    a flagd config JSON).
+
+    - Apart from `locustfile.py`, no other source file references the flag.'
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: ffdda54e68
+  question_id: T6-03
+  question: We want to rename the cartFailure flag to cartEmptyFailure. Which files need to change so
+    the cart still reads it and all test suites still pass? Ignore Markdown docs and the CHANGELOG.
+  expected: 'Four files: the flagd definition, CartService.cs (the only reader), and two flagd-ui Elixir
+    test files. flagd-ui''s test config copies src/flagd/demo.flagd.json in as the test fixture, and both
+    tests assert on cartFailure by name.'
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/cart/src/services/CartService.cs:EmptyCart: missing
+    src/flagd-ui/test/flagd_ui/scheduler_test.exs: found
+    src/flagd-ui/test/flagd_ui_web/live/scheduler_test.exs: found
+  check_not_claimed:
+  - src/checkout/main.go reads cartFailure
+  run_error: null
+  answer: 'Three files need changes, plus a test file for flagd-ui. Nothing else outside Markdown references
+    the flag. I searched the repo for `cartFailure`, excluding `*.md`. A second, case-insensitive search
+    for `cart_failure` and `cart-failure` failed on a shell glob error, so I didn''t confirm those spellings.
+    I didn''t run any tests.
+
+
+    **Files to change**
+
+
+    1. `src/flagd/demo.flagd.json`: rename the flag key `"cartFailure"` (line 50) to `"cartEmptyFailure"`.
+    This is the only flag definition. It is the only `*.flagd.json` under `src/`.
+
+    2. `src/cart/src/services/CartService.cs`: in the method that calls `_featureFlagHelper.GetDoubleValueAsync("cartFailure",
+    0)` (line 82), change the string literal to `"cartEmptyFailure"`. This is what keeps the cart reading
+    the flag. The local variable `cartFailureRate` can stay as it is, or you can rename it for consistency.
+
+    3. `src/flagd-ui/test/flagd_ui/scheduler_test.exs`: update the `"cartFailure"` literals at lines 74,
+    123, 237, 242 and 252. The assertion at line 74 checks the flag list and variants that `FlagdUi.Scheduler`
+    loads from the flagd JSON, so it fails if the JSON is renamed and this file isn''t.
+
+    4. `src/flagd-ui/test/flagd_ui_web/live/scheduler_test.exs`: update `cartFailure` at lines 125, 142,
+    146, 152, 154, 156 and 158. These cover the form field names `variants[cartFailure][]`, the `phx-value-flag=''cartFailure''`
+    selector, and the config map keys.
+
+
+    **Uncertain**
+
+
+    - I assume `flagd-ui` reads the flag list from `demo.flagd.json` at runtime, since I found no copy
+    or hardcoded list in its non-test source. I didn''t open the flagd-ui source to confirm.
+
+    - Anything outside `src/` that is not Markdown, such as deployment or Helm configs, was only covered
+    by the first search, which found nothing there.'
+  suggested: partial
+  coverage: 3/4 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
