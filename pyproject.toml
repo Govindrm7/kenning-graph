@@ -1,0 +1,45 @@
+[project]
+name = "kenning-graph"
+version = "0.0.1"
+description = "Cross-service edges, edge precision, and an eval for coding agents, on top of Graphify."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Govind Mudavadkar" }]
+dependencies = ["pyyaml>=6.0"]
+
+[project.scripts]
+kenning = "kenning.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13", "types-PyYAML"]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kenning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["targets"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+# S603 flags every subprocess call, even with an argument list and no shell. We keep S602
+# (shell=True) and S607 active, and review each subprocess call by hand instead.
+ignore = ["RUF001", "RUF002", "RUF003", "S603"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S607"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+exclude = ["^targets/"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,19 @@
+# Third party eval targets (fetched by scripts/setup_target.sh at a pinned commit)
+targets/
+
+# Graphify output (rebuild from the commands in AGENTS.md)
+graphify-out/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local secrets and editor files
+.env
+.env.*
+.DS_Store
+.claude/settings.local.json

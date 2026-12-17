@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Lint and format
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Types
+        run: uv run mypy src tests
+
+      # The real ground truth is checked against the pinned target, so a typo in an answer
+      # fails CI instead of silently skewing the eval.
+      - name: Fetch eval target at pinned commit
+        run: bash scripts/setup_target.sh
+
+      - name: Validate questions
+        run: uv run kenning validate
+
+      - name: Tests
+        run: uv run pytest -q

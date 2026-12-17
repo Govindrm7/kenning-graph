@@ -1,0 +1,298 @@
+# Kenning Graph: Project Plan
+
+Name: **Kenning Graph** (a kenning names a thing by its connections; this project describes code by its edges)
+Team: Govind
+Status: Week 1 in progress
+Last updated: December 2026
+
+---
+
+## 1. Where this started (our original thought process)
+
+**The question:** How do people in big tech help AI understand huge codebases? AI coding agents get lost in large repos.
+
+**Our first idea:** Convert the codebase into a knowledge base, then into a graph. Each part of the code becomes a node with a name and a description. Agents query the graph instead of reading raw files.
+
+**First research step:** We used Gemini to research the problem. Its findings are summarized in section 2.
+
+---
+
+## 2. What the Gemini research said (we keep all of this)
+
+### Gaps in a basic "AST + graph DB + vectors + LLM summaries" design
+
+- **Gap A, syntax is not semantics.** Tree-sitter sees `user.save()` but cannot tell which class `user` is when it comes through an interface, inheritance, or dependency injection. The result is wrong or missing edges.
+- **Gap B, stale graph.** Full rebuilds and LLM summaries on every push are too slow and expensive. Without incremental indexing, the graph drifts from the code within a day.
+- **Gap C, traversal bomb.** Pulling 2-hop neighborhoods floods the LLM context with irrelevant dependencies.
+- **Gap D, service boundaries.** A Python AST parser stops at the API boundary. It cannot connect a React fetch call to a Go handler.
+
+### How big tech does it
+
+- Compiler-backed indexing (SCIP / LSIF) for precise definitions and references.
+- Hierarchical summaries: no LLM for leaf functions, LLM summaries only for modules and services.
+- Two-stage retrieval: find entry nodes, then traverse a bounded path, then send only that path to the LLM.
+
+### Operational problems at scale
+
+- Stale graph: use git-diff-triggered incremental indexing.
+- Access control (RBAC): traversal must drop nodes the user cannot see.
+- Dynamic languages (Python, JS, Ruby): combine static parsing with type checkers and runtime traces.
+- Cost and latency: use a query router (grep for lookups, vectors for similarity, graph for multi-hop questions).
+- Non-code dependencies: feature flags, env vars, DB schemas, Terraform, CI configs belong in the graph.
+
+### The four open problems Gemini named
+
+1. Sub-second incremental git-diff graph indexer
+2. Runtime-injected semantic graphs for dynamic languages
+3. Graph-backed agentic path planning
+4. Cross-repository and infrastructure ontology mapping
+
+---
+
+## 3. What Claude's independent review added
+
+### Corrections to the Gemini research
+
+- **The real debate is "index vs no index", not "vector vs graph".** Claude Code dropped vector RAG for agentic search (grep, glob, read) because it worked better. Cursor still uses semantic search and reports about 12.5% better answer accuracy with it. Neither leader bets on a graph yet.
+- **Incremental indexing is largely solved.** Meta's Glean (open source) uses stacked immutable databases. Cursor uses a Merkle tree to detect changed files. Two people will not beat these teams at that.
+- **Graph-backed agent navigation already exists in research.** RepoGraph and LocAgent both do it. Gains are real but modest, and graph traversal depends on a good lexical (grep/BM25) entry point. Graph helps grep; it does not replace it.
+- **Precise navigation is getting free.** Claude Code has official LSP plugins for go-to-definition and find-references.
+- **SCIP is not "100% precise".** It needs a working build, and dynamic languages stay lossy.
+
+### Where our idea is strong
+
+- Dropping LLM summaries for every node is correct.
+- Mapping non-code dependencies (routes, env vars, flags, tables) and cross-service calls is the most valuable and least served part.
+
+### Where we were lagging
+
+- No defined target question or user.
+- No evaluation. We cannot know if the graph helps without a baseline.
+- Scope too big. Four open problems is a large company's roadmap.
+- The free baseline (Claude Code + grep + LSP) is strong and always fresh. We must beat it.
+
+### What an agent actually struggles with in large codebases
+
+- Implicit links: runtime-built route strings, DI config, queue topics
+- "Who calls this endpoint from another service?"
+- Blast radius of a change
+- Env vars and feature flags that change behavior
+- Re-discovering the same structure every session
+
+---
+
+## 4. The combined plan (Gemini + Claude)
+
+**Rule:** every Gemini idea gets in, but only at the phase where the eval shows it is needed.
+
+**Order:** facts first, then graph, then vectors.
+
+| Phase | What | Source of idea |
+|---|---|---|
+| 0 | Eval harness and baseline | Claude |
+| 1 | Per-file facts store, incremental re-index on commit | Gemini (incremental indexer), Claude (facts store) |
+| 2 | Cross-boundary stitching: routes, gRPC, env vars, tables, flags; `blast_radius` | Gemini #4, Claude wedge |
+| 3 | Precision layer: LSP/SCIP edges, confidence label on every edge | Gemini Gap A, Claude labels |
+| 4 | Query router, bounded traversal, optional vectors, module-level summaries only | Gemini router and two-stage retrieval |
+| 5 | Runtime edges from traces, access control tags | Gemini #2 and RBAC |
+
+Design principle: one store of small per-file facts. Grep, graph, vectors, and summaries are views on top. Agents use it through an MCP server. We do not build our own agent.
+
+---
+
+## 5. New input: Graphify
+
+Repo: https://github.com/Graphify-Labs/graphify (about 159k stars, YC S26 company, Apache-2.0 / MIT)
+
+### What Graphify already does (overlaps with our plan)
+
+- Tree-sitter AST parsing for about 40 languages, local, no LLM for code (our Phase 1)
+- `--update` re-extracts only changed files; git hook rebuilds on commit (our Phase 1)
+- Every edge tagged `EXTRACTED` or `INFERRED`; path confidence = weakest hop (our Phase 3 label idea)
+- MCP server with `affected` (reverse traversal / blast radius), `shortest_path`, `query_graph`, PR impact tools (our Phase 2 tool idea)
+- SQL schemas, Terraform, docs, PDFs in the same graph (part of our Phase 2)
+- No vector store by design
+- **Cross-repo and monorepo graph is in their paid product**, not the open-source CLI
+
+### Where Graphify is weak (our opportunities)
+
+1. **Edge precision.** Cross-file edges are resolved through tree-sitter name matching. No LSP/SCIP confirmation. Gemini's Gap A is still open.
+2. **Weak evidence for coding agents.** Most benchmarks are conversation-memory tests (LOCOMO, LongMemEval). The one code benchmark has only 6 questions.
+3. **Fights grep.** Strict mode denies Read/Grep until the agent queries the graph. This goes against the agentic-search evidence. Our view: graph plus grep.
+4. **No runtime edges** found in the README.
+5. **Cross-service stitching** (route to client call, proto, env var, flag edges) appears to be paid-only or missing in open source. **Verify in their code before building.** (First measurement in `notes/graphify_findings.md`: zero edges between hand-written files of different services on Online Boutique.)
+
+---
+
+## 6. Adapted plan (current)
+
+**We keep our plan. Graphify becomes our Phase 1 foundation, so we do not rebuild it. Our work moves to the layers it lacks.**
+
+| Phase | Original plan | Adapted plan |
+|---|---|---|
+| 0 | Eval harness | Same, now with 3 test arms (see section 7) |
+| 1 | Build facts store | **Use Graphify.** Read its `graph.json` and `ARCHITECTURE.md`. Do not rebuild. |
+| 2 | Cross-boundary stitching | Build boundary extractors (HTTP routes, client calls, gRPC/proto, env vars, feature flags) as Graphify-compatible output. Ask maintainers first whether they accept this in open source, since it overlaps their paid product. |
+| 3 | Precision layer | Use LSP/SCIP to upgrade `INFERRED` edges to a new `RESOLVED` tag. Measure how many inferred edges are wrong. |
+| 4 | Router, vectors, summaries | Only if the eval shows Graphify plus grep fails on semantic questions. |
+| 5 | Runtime edges, RBAC | Add an `OBSERVED` tag for edges from pytest runs or OpenTelemetry traces. RBAC later, when there are multi-team users. |
+
+### Decision point after Phase 0
+
+- If Graphify already beats the baseline and gaps are small: **contribute PRs to Graphify.** Merged PRs in a large repo are a strong resume and portfolio signal.
+- If there is a large gap on cross-service or precision questions: **build our own layer that reads and writes `graph.json`.** That gap, with data behind it, is our "different-level problem."
+
+---
+
+## 7. Phase 0: eval design
+
+**Test repo:** Google's Online Boutique (https://github.com/GoogleCloudPlatform/microservices-demo). About 11 services in Go, Python, Java, Node, and C#, connected through gRPC.
+
+**Question tiers (start with 20, grow to 60):**
+
+| Tier | Example | Count (start) |
+|---|---|---|
+| 1. Lookup | "Where is the currency conversion function defined?" | 5 |
+| 2. Semantic | "Where is retry or timeout logic?" | 5 |
+| 3. Multi-hop, one service | "What happens after checkout is called, step by step?" | 5 |
+| 4. Cross-service | "Which services break if I rename a field in the cart proto?" | 5 |
+
+Each question needs a written ground-truth answer (file paths, symbols, services) before any test runs.
+
+**Test arms:**
+
+1. Claude Code with grep + LSP (baseline)
+2. Arm 1 + Graphify (soft mode, not strict)
+3. Arm 2 + our additions (after Phases 2 and 3)
+
+**Metrics per question:** correct / partly correct / wrong, tokens used, wall-clock time, number of tool calls.
+
+**Rule:** a phase stays only if it improves results on at least one tier without making another tier worse.
+
+**How the arms are built (decided 2026-12-16, see section 14):**
+
+- Every run gets a fresh workspace outside the repo, extracted from the pinned commit. No run can see another run's memory, and no run can see this repo's AGENTS.md.
+- Arm 1: built in Read, Grep, Glob and read only shell commands. **LSP is not in Arm 1 yet**: no language servers are installed on this machine (no Go toolchain, gopls, or pyright). Arm 1 with LSP becomes a separate arm (`arm1-lsp`) once they are installed.
+- Arm 2: Arm 1 plus a prebuilt Graphify graph and Graphify's official `graphify install --project` (CLAUDE.md rules and advisory hooks, soft mode).
+- Same model, prompt, tools and budget for every arm; arms interleave question by question; 3 repeats.
+- Grading is automatic for code like items and human, blind to the arm, for the rest.
+
+---
+
+## 8. Week-by-week tasks
+
+### Week 1
+- [x] Create project folder and add this file as `PLAN.md` (git init and first commit: Govind runs these)
+- [x] Clone Online Boutique (pinned commit in `eval/questions.yaml`)
+- [x] Install Graphify CLI: `uv tool install graphifyy` (skipped the global `graphify install`; see `notes/graphify_findings.md`)
+- [x] Run Graphify on Online Boutique (code only, offline); `GRAPH_REPORT.md` and `graph.html` generated
+- [x] Draft 20 questions with ground truth (`eval/questions.yaml`); needs a human review pass
+- [x] Build the eval harness (`kenning run / review / report`, see section 14)
+- [ ] Run Arm 1 and Arm 2; record results in `eval/results/` (waiting for owner approval of spend)
+
+### Week 2
+- [ ] Analyze results by tier: where does each arm fail?
+- [x] Read Graphify extractor code (ARCHITECTURE.md is not in the package; source reviewed instead)
+- [x] Confirm what open-source Graphify does for cross-service edges: nothing protocol aware (`notes/graphify_findings.md`)
+- [x] Sample 50 `INFERRED` edges and check them (first pass 64% precision; owner spot check pending)
+- [ ] Decide: contribute to Graphify or build our own layer (preliminary recommendation: both, see section 14; final call after Phase 0 results)
+
+### Weeks 3 to 4
+- [ ] Build the first boundary extractor (gRPC/proto, since Online Boutique uses it)
+- [ ] Rerun eval; compare Arm 2 vs Arm 3 on Tier 4
+
+### Weeks 5 to 6
+- [ ] Precision layer prototype (LSP for one language first, likely Python or Go)
+- [ ] Rerun eval; write up results (blog post or README)
+
+---
+
+## 9. Repo layout (current)
+
+```
+kenning-graph/
+  PLAN.md  AGENTS.md  CLAUDE.md  README.md  pyproject.toml
+  .claude/skills/          design-review, production-code, agent-instructions, eval-questions
+  .github/workflows/ci.yml
+  src/kenning/
+    cli.py                 kenning validate | stats | run | review | report
+    graph_stats.py
+    evaluation/            questions.py, workspace.py, runner.py, grading.py, report.py
+    extractors/            Phase 2 (grpc_proto, http_routes, env_vars)
+    precision/             Phase 3 (scip_resolver)
+  tests/
+  eval/questions.yaml  eval/results/
+  scripts/setup_target.sh
+  notes/graphify_findings.md  notes/decisions/
+```
+
+The original layout put scripts at `eval/run_eval.py` and top level `extractors/`. They moved into one installable package so the eval, extractors and MCP server share code and tests.
+
+---
+
+## 10. Kill and pivot rules
+
+- If Phase 2 does not clearly beat the baseline on Tier 4 (cross-service) questions, stop and rethink before going further.
+- If the hand-checked `INFERRED` edge precision is already high (for example above 90%), skip Phase 3.
+- If Graphify maintainers ship cross-service edges in open source, switch to contributing precision and runtime edges instead.
+
+---
+
+## 11. Open questions
+
+- ~~Final project name~~ Decided 2026-12-16: Kenning Graph
+- Main programming language of our own codebase (decides which extractors and LSP come first)
+- Contribute to Graphify, or build a separate layer? (decide after Week 2)
+- Who owns what between Govind and friend?
+
+---
+
+## 12. References
+
+- Graphify: https://github.com/Graphify-Labs/graphify
+- Online Boutique: https://github.com/GoogleCloudPlatform/microservices-demo
+- SCIP: https://sourcegraph.com/blog/announcing-scip
+- Meta Glean: https://engineering.fb.com/2024/12/19/developer-tools/glean-open-source-code-indexing/
+- Cursor indexing: https://cursor.com/blog/secure-codebase-indexing
+- Claude Code LSP plugins: https://code.claude.com/docs/en/plugins/code-intelligence.md
+- RepoGraph paper: https://arxiv.org/abs/2410.14684
+- LocAgent paper: https://arxiv.org/abs/2503.09089
+- AGENTS.md convention: https://agents.md/
+- Awesome Copilot (agents, instructions, skills): https://awesome-copilot.github.com/
+
+---
+
+## 13. Tech stack (decided 2026-12-16)
+
+Full reasoning: `notes/decisions/0001-tech-stack.md`.
+
+| Layer | Choice |
+|---|---|
+| Language | Python 3.11+, uv, ruff, mypy strict, pytest |
+| Base graph | Graphify `graph.json` (no fork) |
+| Boundary extractors | tree-sitter queries |
+| Precision | SCIP indexers first, language servers as fallback |
+| Storage | SQLite now behind a `Store` interface; Postgres in Phase 4 or 5 |
+| Vectors | Only if Tier 2 fails: `sqlite-vec` locally, `pgvector` in production |
+| Agent interface | MCP server, read only |
+| Eval runner | Claude Code headless, stream-json output |
+| Runtime edges | OpenTelemetry traces (Phase 5) |
+| CI | GitHub Actions |
+
+Design commitments: content addressed per-file facts (branches share storage), a provenance trail on every edge, and the confidence ladder `OBSERVED` > `RESOLVED` > `EXTRACTED` > `INFERRED`.
+
+---
+
+## 14. Progress log
+
+Newest first. Each entry: date, task, result, files.
+
+- 2026-12-16: **Week 2 research done early (free).** Open-source Graphify has no protocol aware cross-service stitching; `cross_repo_*` passes link type names only during `merge-graphs`. INFERRED edge precision: 64% in a 50 edge sample; exact count shows at least 354 of 769 INFERRED edges (46%) are wrong, all from one cause in `go_dispatch.py` (client interfaces matched across vendored packages). Kill rule check: precision far below 90%, so Phase 3 stays. Preliminary recommendation for the section 6 decision: contribute two small fixes upstream (cross-package Go dispatch, generated protobuf handling) and build cross-service stitching as Kenning's own layer. Files: `notes/graphify_findings.md`, `notes/edge_audit/inferred-50.yaml`, `notes/upstream/go-dispatch-cross-package.md`, `src/kenning/edge_audit.py` (`kenning audit sample | summary`).
+
+- 2026-12-16: **Eval harness built and verified (free).** `kenning validate` checks structure plus 35 cited paths (23 with symbols) against the pinned target; `kenning run` builds isolated workspaces, refuses to spend without `--confirm-spend`, prints max spend, resumes interrupted runs; `kenning review` writes a blind sheet; `kenning report` gives tier by arm tables and lists regressions. Dry run of the full plan: 40 workspaces built and preflight checked. 44 tests pass, including an end to end run with a fake `claude`. Found and fixed a leak: Graphify's `.graphify_root` pointed Arm 2 at this repo. Files: `src/kenning/`, `tests/`, `.github/workflows/ci.yml`, `pyproject.toml`.
+- 2026-12-16: **Decisions while building:** LSP deferred from Arm 1 (no language servers installed); Arm 2 uses Graphify's official project install in soft mode; ripgrep missing, which weakens Graphify's `callers` cross-check in Arm 2 (owner to approve `brew install ripgrep` before Arm 2 runs).
+- 2026-12-16: **Package layout.** Code moved into `src/kenning` with one `kenning` command (section 9).
+
+- 2026-12-16: **Tech stack decided.** Recorded as decision 0001. Files: `notes/decisions/0001-tech-stack.md`, `PLAN.md` section 13.
+- 2026-12-16: **Renamed to Kenning Graph.** Repo: https://github.com/Govindrm7/kenning-graph
+- 2026-12-15: **Week 1 setup.** Scaffold, AGENTS.md, four skills, Online Boutique pinned, Graphify graph built, 20 draft questions, first findings (0 hand-written cross-service edges; 354 of 769 INFERRED edges link duplicated stubs).

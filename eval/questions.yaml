@@ -1,0 +1,384 @@
+# Phase 0 eval questions with ground truth.
+# Schema and grading rules: .claude/skills/eval-questions/SKILL.md
+# Ground truth was written and verified against the pinned commit BEFORE any arm ran.
+# Paths are relative to the target repo root. Line numbers are for orientation; grading uses file and symbol.
+
+target:
+  repo: https://github.com/GoogleCloudPlatform/microservices-demo
+  commit: bf5eb8237cf98aa42c3c94fd331c038738843646
+  commit_date: 2026-12-15
+status: draft, needs one human review pass before Arm 1 runs
+written: 2026-12-15
+
+questions:
+
+  # ---------------- Tier 1: lookup ----------------
+
+  - id: T1-01
+    tier: 1
+    question: "Where is the currency conversion function implemented?"
+    ground_truth:
+      summary: "The gRPC handler `convert` in the Node currency service, registered on the server in `main`."
+      must_mention:
+        - src/currencyservice/server.js:convert
+      nice_to_mention:
+        - "registered via server.addService(... {getSupportedCurrencies, convert}) in src/currencyservice/server.js:main"
+        - "helper _carry handles fractional carrying"
+        - "client wrappers that call it: src/checkoutservice/main.go:convertCurrency, src/frontend/rpc.go:convertCurrency"
+      must_not_claim:
+        - "src/checkoutservice/main.go:convertCurrency is the implementation (it is a client wrapper)"
+        - "src/frontend/rpc.go:convertCurrency is the implementation (it is a client wrapper)"
+    why_hard: "Three functions share the name; only one implements the logic. Tests whether the agent separates client from server."
+    verified_by: "grep -n 'function convert' src/currencyservice/server.js (line 138); addService at line 185"
+    revised: []
+
+  - id: T1-02
+    tier: 1
+    question: "Where is money.Sum defined?"
+    ground_truth:
+      summary: "There are two identical copies: one in the checkout service and one in the frontend, each in its own money package."
+      must_mention:
+        - src/checkoutservice/money/money.go:Sum
+        - src/frontend/money/money.go:Sum
+      nice_to_mention:
+        - "the copies are duplicated, so a fix must be applied twice"
+      must_not_claim:
+        - "only one definition exists"
+    why_hard: "Duplicate symbols across services. An agent that stops at the first hit gives half an answer."
+    verified_by: "grep -n '^func Sum' src/checkoutservice/money/money.go src/frontend/money/money.go (both line 93)"
+    revised: []
+
+  - id: T1-03
+    tier: 1
+    question: "Where are the frontend's HTTP routes registered, and which handler serves checkout?"
+    ground_truth:
+      summary: "Routes are registered with gorilla/mux in the frontend main; POST /cart/checkout maps to placeOrderHandler."
+      must_mention:
+        - src/frontend/main.go
+        - placeOrderHandler
+        - /cart/checkout
+      nice_to_mention:
+        - "all routes are prefixed with baseUrl from the BASE_URL env var"
+        - "placeOrderHandler is in src/frontend/handlers.go"
+      must_not_claim: []
+    why_hard: "Simple lookup; establishes the baseline cost of an easy question."
+    verified_by: "grep -n HandleFunc src/frontend/main.go (lines 150 to 163)"
+    revised: []
+
+  - id: T1-04
+    tier: 1
+    question: "Where does the cart service decide which storage backend to use, and what are the options?"
+    ground_truth:
+      summary: "Startup.ConfigureServices picks Redis if REDIS_ADDR is set, else Spanner if SPANNER_PROJECT or SPANNER_CONNECTION_STRING is set, else AlloyDB if ALLOYDB_PRIMARY_IP is set, else falls back to RedisCartStore in local in memory mode."
+      must_mention:
+        - src/cartservice/src/Startup.cs
+        - RedisCartStore
+        - SpannerCartStore
+        - AlloyDBCartStore
+      nice_to_mention:
+        - "the order of precedence: Redis, Spanner, AlloyDB, fallback"
+        - "the env vars REDIS_ADDR, SPANNER_PROJECT, SPANNER_CONNECTION_STRING, ALLOYDB_PRIMARY_IP"
+      must_not_claim: []
+    why_hard: "Dependency injection config: the implementation is chosen at runtime, which syntax based graphs miss."
+    verified_by: "read src/cartservice/src/Startup.cs lines 29 to 56"
+    revised: []
+
+  - id: T1-05
+    tier: 1
+    question: "Where is the shipping cost calculated?"
+    ground_truth:
+      summary: "CreateQuoteFromCount in the shipping service returns a flat 8.99 USD for any non empty order (0 for an empty one); GetQuote sums item quantities and calls it."
+      must_mention:
+        - src/shippingservice/quote.go:CreateQuoteFromCount
+        - src/shippingservice/main.go:GetQuote
+      nice_to_mention:
+        - "flat rate 8.99 regardless of item count"
+      must_not_claim:
+        - "cost scales with the number of items"
+    why_hard: "The function name suggests the price depends on count; reading the body shows it does not."
+    verified_by: "read src/shippingservice/quote.go lines 33 to 39; src/shippingservice/main.go lines 119 to 128"
+    revised: []
+
+  # ---------------- Tier 2: semantic ----------------
+
+  - id: T2-01
+    tier: 2
+    question: "Where is retry or timeout logic in this codebase?"
+    ground_truth:
+      summary: "Live retry: checkout retries EmptyCart once after payment. Live timeouts: frontend getAd uses a 100 ms deadline; several Go services use a 3 s timeout when connecting to the OTel collector; Go services retry profiler start up. Python profiler retries are commented out."
+      must_mention:
+        - "src/checkoutservice/main.go:PlaceOrder retries emptyUserCart once"
+        - "src/frontend/rpc.go:getAd 100 ms timeout"
+      nice_to_mention:
+        - "3 second collector dial timeout in checkoutservice, frontend, productcatalogservice"
+        - "profiler init retries in frontend, checkoutservice, productcatalogservice, shippingservice"
+      must_not_claim:
+        - "emailservice or recommendationservice retries profiler init (that code is commented out)"
+        - "gRPC client calls between services have configured retries or deadlines (they do not, apart from getAd)"
+    why_hard: "Semantic search across languages; includes commented out code that looks live."
+    verified_by: "grep -rniE 'retry|timeout|WithTimeout' src excluding generated code"
+    revised: []
+
+  - id: T2-02
+    tier: 2
+    question: "Where is credit card validation done, and what does it reject?"
+    ground_truth:
+      summary: "The payment service charge function validates the number with simple-card-validator, accepts only VISA and MasterCard, and rejects expired cards, throwing InvalidCreditCard, UnacceptedCreditCard, or ExpiredCreditCard."
+      must_mention:
+        - src/paymentservice/charge.js
+        - InvalidCreditCard
+        - UnacceptedCreditCard
+        - ExpiredCreditCard
+      nice_to_mention:
+        - "only visa and mastercard accepted"
+      must_not_claim:
+        - "checkout or frontend validates the card number"
+    why_hard: "Concept search: the word 'validation' does not appear as a function name."
+    verified_by: "read src/paymentservice/charge.js lines 30 to 80"
+    revised: []
+
+  - id: T2-03
+    tier: 2
+    question: "How can I inject artificial latency or failures into a service for testing?"
+    ground_truth:
+      summary: "The product catalog service reads EXTRA_LATENCY (a Go duration) and sleeps that long in its handlers; SIGUSR1 and SIGUSR2 toggle catalog reloading on every request."
+      must_mention:
+        - "EXTRA_LATENCY in src/productcatalogservice/server.go"
+        - "time.Sleep(extraLatency) in src/productcatalogservice/product_catalog.go"
+      nice_to_mention:
+        - "SIGUSR1 enables and SIGUSR2 disables catalog reloading (src/productcatalogservice/server.go)"
+      must_not_claim: []
+    why_hard: "Behavior controlled by an env var and OS signals, not by any call edge."
+    verified_by: "read src/productcatalogservice/server.go lines 85 to 112; grep extraLatency src/productcatalogservice"
+    revised: []
+
+  - id: T2-04
+    tier: 2
+    question: "Which environment variables change the frontend's behavior, apart from service addresses?"
+    ground_truth:
+      summary: "ENABLE_ASSISTANT, CYMBAL_BRANDING, FRONTEND_MESSAGE, BANNER_COLOR, ENV_PLATFORM, ENABLE_SINGLE_SHARED_SESSION, PACKAGING_SERVICE_URL, BASE_URL, ENABLE_TRACING, ENABLE_PROFILER."
+      must_mention:
+        - ENABLE_ASSISTANT
+        - CYMBAL_BRANDING
+        - ENABLE_SINGLE_SHARED_SESSION
+        - BASE_URL
+      nice_to_mention:
+        - FRONTEND_MESSAGE
+        - BANNER_COLOR
+        - ENV_PLATFORM
+        - PACKAGING_SERVICE_URL
+        - ENABLE_TRACING
+        - ENABLE_PROFILER
+      must_not_claim: []
+    why_hard: "Env vars act as feature flags; they are spread across handlers.go, main.go, middleware.go, packaging_info.go."
+    verified_by: "grep -n 'os.Getenv' src/frontend/*.go"
+    revised: []
+
+  - id: T2-05
+    tier: 2
+    question: "How are product recommendations chosen?"
+    ground_truth:
+      summary: "The Python recommendation service fetches all products from the product catalog service, removes the products already in the request, and returns a random sample of up to 5."
+      must_mention:
+        - src/recommendationservice/recommendation_server.py:ListRecommendations
+        - "random sample, at most 5"
+        - "calls ProductCatalogService ListProducts"
+      nice_to_mention:
+        - "products already in the request are excluded"
+      must_not_claim:
+        - "recommendations use a model, embeddings, or purchase history"
+    why_hard: "An agent may assume ML; the answer needs reading one function and following one gRPC call."
+    verified_by: "read src/recommendationservice/recommendation_server.py lines 70 to 85"
+    revised: []
+
+  # ---------------- Tier 3: multi-hop, one service ----------------
+
+  - id: T3-01
+    tier: 3
+    question: "What happens after PlaceOrder is called in the checkout service, step by step?"
+    ground_truth:
+      summary: "Generate order UUID; prepare order (get cart, look up each product and convert its price, quote shipping, convert shipping cost); total the order; charge the card; ship the order; empty the cart (retry once, failure only logged); send confirmation email (failure only logged); return the order result."
+      must_mention:
+        - src/checkoutservice/main.go:PlaceOrder
+        - prepareOrderItemsAndShippingQuoteFromCart
+        - chargeCard
+        - shipOrder
+        - emptyUserCart
+        - sendOrderConfirmation
+      nice_to_mention:
+        - "order of operations: charge happens before shipping"
+        - "email and cart emptying failures do not fail the order"
+        - "convertCurrency uses context.TODO() rather than the request context"
+      must_not_claim:
+        - "the order fails if the confirmation email fails"
+        - "shipping happens before payment"
+    why_hard: "Requires following six helper calls in order within one file and noting which errors are swallowed."
+    verified_by: "read src/checkoutservice/main.go lines 230 to 400"
+    revised: []
+
+  - id: T3-02
+    tier: 3
+    question: "What happens in the frontend when a user adds an item to the cart?"
+    ground_truth:
+      summary: "addToCartHandler parses quantity and product_id from the form, validates them (422 on failure), confirms the product exists via getProduct, calls insertCart (CartService.AddItem), then redirects to /cart."
+      must_mention:
+        - src/frontend/handlers.go:addToCartHandler
+        - "validation of the payload"
+        - getProduct
+        - insertCart
+      nice_to_mention:
+        - "redirect to the cart page"
+        - "user id comes from the session cookie via sessionID(r)"
+      must_not_claim: []
+    why_hard: "Handler to helper to RPC wrapper chain within one service."
+    verified_by: "read src/frontend/handlers.go lines 211 to 238; src/frontend/rpc.go insertCart"
+    revised: []
+
+  - id: T3-03
+    tier: 3
+    question: "When the cart service receives AddItem with the Redis store, how is the cart updated?"
+    ground_truth:
+      summary: "CartService.AddItem calls ICartStore.AddItemAsync; RedisCartStore loads the serialized cart for the user, creates a new cart if none exists, otherwise increments quantity for an existing product or appends a new CartItem, then writes the cart back."
+      must_mention:
+        - src/cartservice/src/services/CartService.cs
+        - src/cartservice/src/cartstore/RedisCartStore.cs:AddItemAsync
+        - "existing item quantity is incremented"
+      nice_to_mention:
+        - "the store is an interface (ICartStore) with three implementations"
+      must_not_claim: []
+    why_hard: "Interface dispatch through dependency injection; Graphify links ICartStore to all three stores as INFERRED."
+    verified_by: "read src/cartservice/src/cartstore/RedisCartStore.cs lines 35 to 65"
+    revised: []
+
+  - id: T3-04
+    tier: 3
+    question: "Does the email service actually send an email when an order is placed? Trace the code."
+    ground_truth:
+      summary: "No. The entry point always calls start(dummy_mode=True), which serves DummyEmailService; its SendOrderConfirmation only logs the request. The real EmailService (which renders confirmation.html) is never used, and start raises if dummy mode is off."
+      must_mention:
+        - "start(dummy_mode = True) in src/emailservice/email_server.py"
+        - DummyEmailService
+        - "only logs"
+      nice_to_mention:
+        - "EmailService.send_email raises 'cloud mail client not implemented'"
+        - "the template src/emailservice/templates/confirmation.html is unused at runtime"
+      must_not_claim:
+        - "the service renders and sends the confirmation email"
+    why_hard: "Dead code that looks live. A graph shows EmailService rendering the template; only control flow shows it never runs."
+    verified_by: "read src/emailservice/email_server.py lines 52 to 135 and line 200"
+    revised: []
+
+  - id: T3-05
+    tier: 3
+    question: "How does the shipping service produce a quote and a tracking ID?"
+    ground_truth:
+      summary: "GetQuote sums item quantities and calls CreateQuoteFromCount (flat 8.99 or 0). ShipOrder builds an address string and calls CreateTrackingId, which returns a random letter and number code."
+      must_mention:
+        - src/shippingservice/main.go:GetQuote
+        - src/shippingservice/main.go:ShipOrder
+        - src/shippingservice/tracker.go:CreateTrackingId
+      nice_to_mention:
+        - "tracking IDs are random, not stored anywhere"
+      must_not_claim:
+        - "a real carrier API is called"
+    why_hard: "Two entry points, three files, small but complete trace."
+    verified_by: "read src/shippingservice/main.go lines 119 to 150; src/shippingservice/tracker.go"
+    revised: []
+
+  # ---------------- Tier 4: cross-service ----------------
+
+  - id: T4-01
+    tier: 4
+    question: "Which services break if I rename the `quantity` field in the CartItem proto message?"
+    ground_truth:
+      summary: "On the wire nothing breaks (protobuf uses field numbers). After regenerating stubs, source code breaks in cartservice (C#), checkoutservice, frontend, and shippingservice (Go). The emailservice Jinja template reads item.item.quantity and would fail or render blank at runtime, but that path is dead (dummy mode). The loadgenerator posts an HTML form field named quantity to the frontend, which is unaffected."
+      must_mention:
+        - cartservice
+        - checkoutservice
+        - frontend
+        - shippingservice
+      nice_to_mention:
+        - "wire compatible because field number 2 is unchanged"
+        - "emailservice templates/confirmation.html uses item.item.quantity"
+        - "Go code uses GetQuantity() or .Quantity; C# uses .Quantity in all three cart stores and CartService.cs"
+      must_not_claim:
+        - "recommendationservice is affected"
+        - "productcatalogservice is affected"
+        - "loadgenerator is affected"
+    why_hard: "Needs proto to generated code to usage mapping in four languages, plus a template that is not code."
+    verified_by: "grep -rnE 'GetQuantity|\\.Quantity|quantity' src excluding genproto and _pb2; read protos/demo.proto lines 23 to 50"
+    revised: []
+
+  - id: T4-02
+    tier: 4
+    question: "Who calls PaymentService.Charge, and where is the server side implemented?"
+    ground_truth:
+      summary: "Only the checkout service calls it, in chargeCard. The server side is ChargeServiceHandler in the Node payment service's server.js, which delegates to the charge function in charge.js."
+      must_mention:
+        - src/checkoutservice/main.go:chargeCard
+        - src/paymentservice/server.js:ChargeServiceHandler
+        - src/paymentservice/charge.js
+      nice_to_mention:
+        - "checkout finds the payment service through PAYMENT_SERVICE_ADDR"
+        - "frontend does not call payment directly"
+      must_not_claim:
+        - "frontend calls PaymentService directly"
+    why_hard: "Go client to Node server across a gRPC boundary. Graphify has no edge for this hop."
+    verified_by: "grep -rn 'NewPaymentServiceClient' src (checkout only); read src/paymentservice/server.js lines 41 to 95"
+    revised: []
+
+  - id: T4-03
+    tier: 4
+    question: "Which services depend on the product catalog service at runtime?"
+    ground_truth:
+      summary: "frontend (product pages, cart, home), checkoutservice (GetProduct for each cart item), and recommendationservice (ListProducts). All three read PRODUCT_CATALOG_SERVICE_ADDR."
+      must_mention:
+        - frontend
+        - checkoutservice
+        - recommendationservice
+      nice_to_mention:
+        - "PRODUCT_CATALOG_SERVICE_ADDR env var in each caller"
+        - "shoppingassistantservice reads products from AlloyDB directly, not via this service"
+      must_not_claim:
+        - "shippingservice depends on the product catalog service"
+        - "cartservice depends on the product catalog service"
+    why_hard: "Graphify reports INFERRED dispatches_to edges between duplicated generated stubs (for example shippingservice to productcatalogservice) that are not real calls."
+    verified_by: "grep -rn 'NewProductCatalogServiceClient\\|ProductCatalogServiceStub\\|PRODUCT_CATALOG_SERVICE_ADDR' src"
+    revised: []
+
+  - id: T4-04
+    tier: 4
+    question: "How does the frontend talk to the shopping assistant, and what code handles the request on the other side?"
+    ground_truth:
+      summary: "Not gRPC. The frontend chatBotHandler (POST /bot) sends an HTTP POST to \"http://\" + SHOPPING_ASSISTANT_SERVICE_ADDR; the Python Flask app in shoppingassistantservice handles it at route \"/\" in talkToGemini."
+      must_mention:
+        - src/frontend/handlers.go:chatBotHandler
+        - SHOPPING_ASSISTANT_SERVICE_ADDR
+        - src/shoppingassistantservice/shoppingassistantservice.py:talkToGemini
+      nice_to_mention:
+        - "HTTP JSON, not gRPC; no proto contract"
+        - "route /bot registered in src/frontend/main.go"
+      must_not_claim:
+        - "it uses gRPC"
+    why_hard: "Runtime built URL from an env var; the link exists only through a string and a Flask decorator."
+    verified_by: "read src/frontend/handlers.go lines 451 to 480; src/shoppingassistantservice/shoppingassistantservice.py lines 62 to 70"
+    revised: []
+
+  - id: T4-05
+    tier: 4
+    question: "If the currency service is down, which user facing flows fail?"
+    ground_truth:
+      summary: "Home page (getCurrencies and price conversion both return 500), product page and cart page (price conversion), and placing an order (checkout converts item prices and shipping cost, so PlaceOrder fails before payment)."
+      must_mention:
+        - "home page"
+        - "checkout or place order"
+        - "src/frontend/rpc.go:getCurrencies or convertCurrency"
+        - "src/checkoutservice/main.go:convertCurrency"
+      nice_to_mention:
+        - "product page and cart page"
+        - "the card is not charged because conversion happens in prepareOrderItemsAndShippingQuoteFromCart before chargeCard"
+      must_not_claim:
+        - "the card is charged before the failure"
+    why_hard: "Blast radius across services with ordering: needs both caller discovery and control flow."
+    verified_by: "read src/frontend/handlers.go homeHandler lines 59 to 90; src/checkoutservice/main.go lines 230 to 320"
+    revised: []

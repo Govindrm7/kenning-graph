@@ -1,0 +1,547 @@
+# Edge precision audit: 50 of 769 edges, seed 20261216.
+# Relations in sample: {'calls': 10, 'dispatches_to': 39, 'indirect_call': 1}
+# Set verdict to correct, wrong, or unclear; add a reason for wrong and unclear.
+# First pass verdicts by Claude on 2026-12-16 from the code lines shown; owner spot check pending.
+- index: 1
+  relation: dispatches_to
+  source: .AddItem() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .AddItem() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:103
+  at_code: type UnimplementedCartServiceServer struct{}
+  target_def: src/frontend/genproto/demo_grpc.pb.go:105
+  target_code: func (UnimplementedCartServiceServer) AddItem(context.Context, *AddItemRequest) (*Empty, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 2
+  relation: calls
+  source: TestSetCurrencyPassesValidation() (src/frontend/validator/validator_test.go)
+  target: .Validate() (src/frontend/validator/validator.go)
+  at: src/frontend/validator/validator_test.go:161
+  at_code: if err := payload.Validate(); err != nil {
+  target_def: src/frontend/validator/validator.go:68
+  target_code: func (sc *SetCurrencyPayload) Validate() error {
+  verdict: correct
+  reason: ''
+- index: 3
+  relation: dispatches_to
+  source: .ShipOrder() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .ShipOrder() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:548
+  at_code: type UnimplementedShippingServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:553
+  target_code: func (UnimplementedShippingServiceServer) ShipOrder(context.Context, *ShipOrderRequest) (*ShipOrderResponse,
+    error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 4
+  relation: dispatches_to
+  source: .Validate() (src/frontend/validator/validator.go)
+  target: .Validate() (src/frontend/validator/validator.go)
+  at: src/frontend/validator/validator.go:55
+  at_code: type SetCurrencyPayload struct {
+  target_def: src/frontend/validator/validator.go:68
+  target_code: func (sc *SetCurrencyPayload) Validate() error {
+  verdict: correct
+  reason: ''
+- index: 5
+  relation: dispatches_to
+  source: .ListRecommendations() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .ListRecommendations() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:255
+  at_code: type UnimplementedRecommendationServiceServer struct{}
+  target_def: src/frontend/genproto/demo_grpc.pb.go:257
+  target_code: func (UnimplementedRecommendationServiceServer) ListRecommendations(context.Context, *ListRecommendationsRequest)
+    (*ListRecommendationsResponse, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 6
+  relation: dispatches_to
+  source: .ListProducts() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .ListProducts() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  at: src/checkoutservice/genproto/demo_grpc.pb.go:330
+  at_code: type productCatalogServiceClient struct {
+  target_def: src/checkoutservice/genproto/demo_grpc.pb.go:338
+  target_code: func (c *productCatalogServiceClient) ListProducts(ctx context.Context, in *Empty, opts ...grpc.CallOption)
+    (*ListProductsResponse, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 7
+  relation: dispatches_to
+  source: .PlaceOrder() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .PlaceOrder() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:988
+  at_code: type checkoutServiceClient struct {
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:996
+  target_code: func (c *checkoutServiceClient) PlaceOrder(ctx context.Context, in *PlaceOrderRequest, opts ...grpc.CallOption)
+    (*PlaceOrderResponse, error) {
+  verdict: correct
+  reason: ''
+- index: 8
+  relation: dispatches_to
+  source: .ShipOrder() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .ShipOrder() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:506
+  at_code: type shippingServiceClient struct {
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:524
+  target_code: func (c *shippingServiceClient) ShipOrder(ctx context.Context, in *ShipOrderRequest, opts ...grpc.CallOption)
+    (*ShipOrderResponse, error) {
+  verdict: correct
+  reason: ''
+- index: 9
+  relation: dispatches_to
+  source: .GetSupportedCurrencies() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .GetSupportedCurrencies() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:688
+  at_code: type UnimplementedCurrencyServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:690
+  target_code: func (UnimplementedCurrencyServiceServer) GetSupportedCurrencies(context.Context, *Empty) (*GetSupportedCurrenciesResponse,
+    error) {
+  verdict: correct
+  reason: ''
+- index: 10
+  relation: dispatches_to
+  source: .PlaceOrder() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .PlaceOrder() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:988
+  at_code: type checkoutServiceClient struct {
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:996
+  target_code: func (c *checkoutServiceClient) PlaceOrder(ctx context.Context, in *PlaceOrderRequest, opts ...grpc.CallOption)
+    (*PlaceOrderResponse, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 11
+  relation: dispatches_to
+  source: .ListProducts() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .ListProducts() (src/productcatalogservice/product_catalog.go)
+  at: src/productcatalogservice/product_catalog.go:28
+  at_code: type productCatalog struct {
+  target_def: src/productcatalogservice/product_catalog.go:41
+  target_code: func (p *productCatalog) ListProducts(context.Context, *pb.Empty) (*pb.ListProductsResponse, error) {
+  verdict: wrong
+  reason: checkoutservice's ProductCatalogServiceServer interface linked to productcatalogservice's productCatalog type, which
+    implements its own package's interface. Wrong as a type edge, though it lands on the real server implementation by coincidence
+    of names.
+- index: 12
+  relation: dispatches_to
+  source: .GetCart() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .GetCart() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:103
+  at_code: type UnimplementedCartServiceServer struct{}
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:108
+  target_code: func (UnimplementedCartServiceServer) GetCart(context.Context, *GetCartRequest) (*Cart, error) {
+  verdict: correct
+  reason: ''
+- index: 13
+  relation: indirect_call
+  source: main() (src/currencyservice/server.js)
+  target: convert() (src/currencyservice/server.js)
+  at: src/currencyservice/server.js:185
+  at_code: server.addService(shopProto.CurrencyService.service, {getSupportedCurrencies, convert});
+  target_def: src/currencyservice/server.js:138
+  target_code: function convert (call, callback) {
+  verdict: correct
+  reason: ''
+- index: 14
+  relation: dispatches_to
+  source: ICartStore.GetCartAsync() (src/cartservice/src/cartstore/ICartStore.cs)
+  target: AlloyDBCartStore.GetCartAsync() (src/cartservice/src/cartstore/AlloyDBCartStore.cs)
+  at: src/cartservice/src/cartstore/AlloyDBCartStore.cs:25
+  at_code: 'public class AlloyDBCartStore : ICartStore'
+  target_def: src/cartservice/src/cartstore/AlloyDBCartStore.cs:104
+  target_code: public async Task<Hipstershop.Cart> GetCartAsync(string userId)
+  verdict: correct
+  reason: ''
+- index: 15
+  relation: dispatches_to
+  source: .EmptyCart() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .EmptyCart() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:103
+  at_code: type UnimplementedCartServiceServer struct{}
+  target_def: src/frontend/genproto/demo_grpc.pb.go:111
+  target_code: func (UnimplementedCartServiceServer) EmptyCart(context.Context, *EmptyCartRequest) (*Empty, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 16
+  relation: dispatches_to
+  source: .Charge() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .Charge() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:815
+  at_code: type UnimplementedPaymentServiceServer struct{}
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:817
+  target_code: func (UnimplementedPaymentServiceServer) Charge(context.Context, *ChargeRequest) (*ChargeResponse, error) {
+  verdict: correct
+  reason: ''
+- index: 17
+  relation: calls
+  source: .getAds() (src/adservice/src/main/java/hipstershop/AdService.java)
+  target: .getAdsByCategory() (src/adservice/src/main/java/hipstershop/AdService.java)
+  at: src/adservice/src/main/java/hipstershop/AdService.java:101
+  at_code: Collection<Ad> ads = service.getAdsByCategory(req.getContextKeys(i));
+  target_def: src/adservice/src/main/java/hipstershop/AdService.java:123
+  target_code: private Collection<Ad> getAdsByCategory(String category) {
+  verdict: correct
+  reason: ''
+- index: 18
+  relation: dispatches_to
+  source: .GetCart() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .GetCart() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:50
+  at_code: type cartServiceClient struct {
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:68
+  target_code: func (c *cartServiceClient) GetCart(ctx context.Context, in *GetCartRequest, opts ...grpc.CallOption) (*Cart,
+    error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 19
+  relation: dispatches_to
+  source: .SendOrderConfirmation() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .SendOrderConfirmation() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:917
+  at_code: type UnimplementedEmailServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:919
+  target_code: func (UnimplementedEmailServiceServer) SendOrderConfirmation(context.Context, *SendOrderConfirmationRequest)
+    (*Empty, error) {
+  verdict: correct
+  reason: ''
+- index: 20
+  relation: dispatches_to
+  source: .Convert() (src/frontend/genproto/demo_grpc.pb.go)
+  target: .Convert() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:688
+  at_code: type UnimplementedCurrencyServiceServer struct{}
+  target_def: src/frontend/genproto/demo_grpc.pb.go:693
+  target_code: func (UnimplementedCurrencyServiceServer) Convert(context.Context, *CurrencyConversionRequest) (*Money, error)
+    {
+  verdict: correct
+  reason: ''
+- index: 21
+  relation: dispatches_to
+  source: .ShipOrder() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .ShipOrder() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:548
+  at_code: type UnimplementedShippingServiceServer struct{}
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:553
+  target_code: func (UnimplementedShippingServiceServer) ShipOrder(context.Context, *ShipOrderRequest) (*ShipOrderResponse,
+    error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 22
+  relation: calls
+  source: IsValid() (src/frontend/money/money.go)
+  target: .GetNanos() (src/frontend/genproto/demo.pb.go)
+  at: src/frontend/money/money.go:36
+  at_code: return signMatches(m) && validNanos(m.GetNanos())
+  target_def: src/frontend/genproto/demo.pb.go:1062
+  target_code: func (x *Money) GetNanos() int32 {
+  verdict: correct
+  reason: ''
+- index: 23
+  relation: dispatches_to
+  source: .ShipOrder() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .ShipOrder() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:548
+  at_code: type UnimplementedShippingServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:553
+  target_code: func (UnimplementedShippingServiceServer) ShipOrder(context.Context, *ShipOrderRequest) (*ShipOrderResponse,
+    error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 24
+  relation: dispatches_to
+  source: .SendOrderConfirmation() (src/frontend/genproto/demo_grpc.pb.go)
+  target: .SendOrderConfirmation() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:917
+  at_code: type UnimplementedEmailServiceServer struct{}
+  target_def: src/frontend/genproto/demo_grpc.pb.go:919
+  target_code: func (UnimplementedEmailServiceServer) SendOrderConfirmation(context.Context, *SendOrderConfirmationRequest)
+    (*Empty, error) {
+  verdict: correct
+  reason: ''
+- index: 25
+  relation: calls
+  source: .productHandler() (src/frontend/handlers.go)
+  target: .getProduct() (src/frontend/rpc.go)
+  at: src/frontend/handlers.go:154
+  at_code: p, err := fe.getProduct(r.Context(), id)
+  target_def: src/frontend/rpc.go:51
+  target_code: func (fe *frontendServer) getProduct(ctx context.Context, id string) (*pb.Product, error) {
+  verdict: correct
+  reason: ''
+- index: 26
+  relation: dispatches_to
+  source: .GetSupportedCurrencies() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .GetSupportedCurrencies() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:646
+  at_code: type currencyServiceClient struct {
+  target_def: src/frontend/genproto/demo_grpc.pb.go:654
+  target_code: func (c *currencyServiceClient) GetSupportedCurrencies(ctx context.Context, in *Empty, opts ...grpc.CallOption)
+    (*GetSupportedCurrenciesResponse, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 27
+  relation: dispatches_to
+  source: .SendOrderConfirmation() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .SendOrderConfirmation() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:917
+  at_code: type UnimplementedEmailServiceServer struct{}
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:919
+  target_code: func (UnimplementedEmailServiceServer) SendOrderConfirmation(context.Context, *SendOrderConfirmationRequest)
+    (*Empty, error) {
+  verdict: correct
+  reason: ''
+- index: 28
+  relation: calls
+  source: TestNegate() (src/frontend/money/money_test.go)
+  target: AreEquals() (src/frontend/money/money.go)
+  at: src/frontend/money/money_test.go:178
+  at_code: if got := Negate(tt.in); !AreEquals(got, tt.want) {
+  target_def: src/frontend/money/money.go:68
+  target_code: func AreEquals(l, r pb.Money) bool {
+  verdict: correct
+  reason: ''
+- index: 29
+  relation: dispatches_to
+  source: .mustEmbedUnimplementedShippingServiceServer() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .mustEmbedUnimplementedShippingServiceServer() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:548
+  at_code: type UnimplementedShippingServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:556
+  target_code: func (UnimplementedShippingServiceServer) mustEmbedUnimplementedShippingServiceServer() {}
+  verdict: correct
+  reason: ''
+- index: 30
+  relation: calls
+  source: TestPlaceOrderFailsValidation() (src/frontend/validator/validator_test.go)
+  target: .Validate() (src/frontend/validator/validator.go)
+  at: src/frontend/validator/validator_test.go:99
+  at_code: if err := payload.Validate(); err == nil {
+  target_def: src/frontend/validator/validator.go:64
+  target_code: func (po *PlaceOrderPayload) Validate() error {
+  verdict: correct
+  reason: ''
+- index: 31
+  relation: dispatches_to
+  source: .mustEmbedUnimplementedEmailServiceServer() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .mustEmbedUnimplementedEmailServiceServer() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  at: src/checkoutservice/genproto/demo_grpc.pb.go:917
+  at_code: type UnimplementedEmailServiceServer struct{}
+  target_def: src/checkoutservice/genproto/demo_grpc.pb.go:922
+  target_code: func (UnimplementedEmailServiceServer) mustEmbedUnimplementedEmailServiceServer() {}
+  verdict: correct
+  reason: ''
+- index: 32
+  relation: dispatches_to
+  source: .EmptyCart() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .EmptyCart() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:103
+  at_code: type UnimplementedCartServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:111
+  target_code: func (UnimplementedCartServiceServer) EmptyCart(context.Context, *EmptyCartRequest) (*Empty, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 33
+  relation: dispatches_to
+  source: .ListProducts() (src/frontend/genproto/demo_grpc.pb.go)
+  target: .ListProducts() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:383
+  at_code: type UnimplementedProductCatalogServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:385
+  target_code: func (UnimplementedProductCatalogServiceServer) ListProducts(context.Context, *Empty) (*ListProductsResponse,
+    error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 34
+  relation: dispatches_to
+  source: .SendOrderConfirmation() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .SendOrderConfirmation() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  at: src/checkoutservice/genproto/demo_grpc.pb.go:917
+  at_code: type UnimplementedEmailServiceServer struct{}
+  target_def: src/checkoutservice/genproto/demo_grpc.pb.go:919
+  target_code: func (UnimplementedEmailServiceServer) SendOrderConfirmation(context.Context, *SendOrderConfirmationRequest)
+    (*Empty, error) {
+  verdict: correct
+  reason: ''
+- index: 35
+  relation: dispatches_to
+  source: .Charge() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .Charge() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  at: src/checkoutservice/genproto/demo_grpc.pb.go:815
+  at_code: type UnimplementedPaymentServiceServer struct{}
+  target_def: src/checkoutservice/genproto/demo_grpc.pb.go:817
+  target_code: func (UnimplementedPaymentServiceServer) Charge(context.Context, *ChargeRequest) (*ChargeResponse, error) {
+  verdict: correct
+  reason: ''
+- index: 36
+  relation: calls
+  source: TestSetCurrencyFailsValidation() (src/frontend/validator/validator_test.go)
+  target: .Validate() (src/frontend/validator/validator.go)
+  at: src/frontend/validator/validator_test.go:180
+  at_code: if err := payload.Validate(); err == nil {
+  target_def: src/frontend/validator/validator.go:68
+  target_code: func (sc *SetCurrencyPayload) Validate() error {
+  verdict: correct
+  reason: ''
+- index: 37
+  relation: dispatches_to
+  source: .Convert() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .Convert() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:688
+  at_code: type UnimplementedCurrencyServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:693
+  target_code: func (UnimplementedCurrencyServiceServer) Convert(context.Context, *CurrencyConversionRequest) (*Money, error)
+    {
+  verdict: correct
+  reason: ''
+- index: 38
+  relation: dispatches_to
+  source: .GetQuote() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .GetQuote() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:506
+  at_code: type shippingServiceClient struct {
+  target_def: src/frontend/genproto/demo_grpc.pb.go:514
+  target_code: func (c *shippingServiceClient) GetQuote(ctx context.Context, in *GetQuoteRequest, opts ...grpc.CallOption)
+    (*GetQuoteResponse, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 39
+  relation: dispatches_to
+  source: .mustEmbedUnimplementedProductCatalogServiceServer() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .mustEmbedUnimplementedProductCatalogServiceServer() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:383
+  at_code: type UnimplementedProductCatalogServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:394
+  target_code: func (UnimplementedProductCatalogServiceServer) mustEmbedUnimplementedProductCatalogServiceServer() {}
+  verdict: correct
+  reason: ''
+- index: 40
+  relation: dispatches_to
+  source: .SearchProducts() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .SearchProducts() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:330
+  at_code: type productCatalogServiceClient struct {
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:358
+  target_code: func (c *productCatalogServiceClient) SearchProducts(ctx context.Context, in *SearchProductsRequest, opts ...grpc.CallOption)
+    (*SearchProductsResponse, error) {
+  verdict: correct
+  reason: ''
+- index: 41
+  relation: dispatches_to
+  source: .GetQuote() (src/shippingservice/genproto/demo_grpc.pb.go)
+  target: .GetQuote() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:548
+  at_code: type UnimplementedShippingServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:550
+  target_code: func (UnimplementedShippingServiceServer) GetQuote(context.Context, *GetQuoteRequest) (*GetQuoteResponse, error)
+    {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 42
+  relation: dispatches_to
+  source: .GetQuote() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .GetQuote() (src/shippingservice/genproto/demo_grpc.pb.go)
+  at: src/shippingservice/genproto/demo_grpc.pb.go:506
+  at_code: type shippingServiceClient struct {
+  target_def: src/shippingservice/genproto/demo_grpc.pb.go:514
+  target_code: func (c *shippingServiceClient) GetQuote(ctx context.Context, in *GetQuoteRequest, opts ...grpc.CallOption)
+    (*GetQuoteResponse, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 43
+  relation: calls
+  source: Negate() (src/frontend/money/money.go)
+  target: .GetUnits() (src/frontend/genproto/demo.pb.go)
+  at: src/frontend/money/money.go:76
+  at_code: 'Units:        -m.GetUnits(),'
+  target_def: src/frontend/genproto/demo.pb.go:1055
+  target_code: func (x *Money) GetUnits() int64 {
+  verdict: correct
+  reason: ''
+- index: 44
+  relation: calls
+  source: .main() (src/adservice/src/main/java/hipstershop/AdServiceClient.java)
+  target: .getAds() (src/adservice/src/main/java/hipstershop/AdServiceClient.java)
+  at: src/adservice/src/main/java/hipstershop/AdServiceClient.java:109
+  at_code: client.getAds(contextKeys);
+  target_def: src/adservice/src/main/java/hipstershop/AdServiceClient.java:60
+  target_code: public void getAds(String contextKey) {
+  verdict: correct
+  reason: ''
+- index: 45
+  relation: dispatches_to
+  source: .mustEmbedUnimplementedCheckoutServiceServer() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .mustEmbedUnimplementedCheckoutServiceServer() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  at: src/checkoutservice/genproto/demo_grpc.pb.go:1019
+  at_code: type UnimplementedCheckoutServiceServer struct{}
+  target_def: src/checkoutservice/genproto/demo_grpc.pb.go:1024
+  target_code: func (UnimplementedCheckoutServiceServer) mustEmbedUnimplementedCheckoutServiceServer() {}
+  verdict: correct
+  reason: ''
+- index: 46
+  relation: dispatches_to
+  source: .PlaceOrder() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .PlaceOrder() (src/frontend/genproto/demo_grpc.pb.go)
+  at: src/frontend/genproto/demo_grpc.pb.go:988
+  at_code: type checkoutServiceClient struct {
+  target_def: src/frontend/genproto/demo_grpc.pb.go:996
+  target_code: func (c *checkoutServiceClient) PlaceOrder(ctx context.Context, in *PlaceOrderRequest, opts ...grpc.CallOption)
+    (*PlaceOrderResponse, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
+- index: 47
+  relation: dispatches_to
+  source: .EmptyCart() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .EmptyCart() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  at: src/productcatalogservice/genproto/demo_grpc.pb.go:103
+  at_code: type UnimplementedCartServiceServer struct{}
+  target_def: src/productcatalogservice/genproto/demo_grpc.pb.go:111
+  target_code: func (UnimplementedCartServiceServer) EmptyCart(context.Context, *EmptyCartRequest) (*Empty, error) {
+  verdict: correct
+  reason: ''
+- index: 48
+  relation: calls
+  source: Negate() (src/checkoutservice/money/money.go)
+  target: .GetCurrencyCode() (src/checkoutservice/genproto/demo.pb.go)
+  at: src/checkoutservice/money/money.go:78
+  at_code: 'CurrencyCode: m.GetCurrencyCode()}'
+  target_def: src/checkoutservice/genproto/demo.pb.go:1048
+  target_code: func (x *Money) GetCurrencyCode() string {
+  verdict: correct
+  reason: ''
+- index: 49
+  relation: dispatches_to
+  source: .mustEmbedUnimplementedPaymentServiceServer() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  target: .mustEmbedUnimplementedPaymentServiceServer() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  at: src/checkoutservice/genproto/demo_grpc.pb.go:815
+  at_code: type UnimplementedPaymentServiceServer struct{}
+  target_def: src/checkoutservice/genproto/demo_grpc.pb.go:820
+  target_code: func (UnimplementedPaymentServiceServer) mustEmbedUnimplementedPaymentServiceServer() {}
+  verdict: correct
+  reason: ''
+- index: 50
+  relation: dispatches_to
+  source: .GetProduct() (src/productcatalogservice/genproto/demo_grpc.pb.go)
+  target: .GetProduct() (src/checkoutservice/genproto/demo_grpc.pb.go)
+  at: src/checkoutservice/genproto/demo_grpc.pb.go:330
+  at_code: type productCatalogServiceClient struct {
+  target_def: src/checkoutservice/genproto/demo_grpc.pb.go:348
+  target_code: func (c *productCatalogServiceClient) GetProduct(ctx context.Context, in *GetProductRequest, opts ...grpc.CallOption)
+    (*Product, error) {
+  verdict: wrong
+  reason: Links an interface method in one service's vendored genproto copy to a type in a different service's copy. Different
+    Go packages with different request types, so the type cannot satisfy that interface.
