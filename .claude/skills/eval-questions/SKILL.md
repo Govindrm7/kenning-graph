@@ -5,7 +5,7 @@ description: Author, review, run, and grade the Phase 0 eval questions for this 
 
 # Eval questions
 
-The eval decides whether this project continues, so its credibility matters more than its size. A small set of questions with exact, verifiable ground truth beats a large set of vague ones.
+Questions live per target in `eval/targets/<suite>/questions.yaml` (suites: `uv run kenning suites`). The eval decides whether this project continues, so its credibility matters more than its size. A small set of questions with exact, verifiable ground truth beats a large set of vague ones.
 
 ## Question schema
 
@@ -13,7 +13,8 @@ Each entry in `eval/questions.yaml`:
 
 ```yaml
 - id: T4-03                 # tier and number, never reused
-  tier: 4                   # 1 lookup, 2 semantic, 3 multi-hop in one service, 4 cross-service
+  tier: 4                   # 1 lookup, 2 semantic, 3 multi-hop, 4 cross-service,
+                            # 5 ownership, 6 change localization, 7 stale index
   question: "..."           # what a developer would actually type
   ground_truth:
     summary: "..."          # the answer in one or two sentences
@@ -21,6 +22,8 @@ Each entry in `eval/questions.yaml`:
       - src/checkoutservice/main.go:PlaceOrder
     nice_to_mention: []     # earns nothing extra, but shows depth
     must_not_claim: []      # common wrong answers; claiming one makes it wrong
+    expected_files: []      # tier 6: the exact set of files a correct change touches
+  graph_commit: null        # tier 7: older commit the arm's graph is built at
   why_hard: "..."           # which agent failure this tests
   verified_by: "..."        # command or file read that confirmed the ground truth
   revised: []               # dated notes if ground truth ever changes
@@ -36,6 +39,8 @@ Each entry in `eval/questions.yaml`:
 - **Balance tiers.** Do not let Tier 4 grow faster than the others; we need the other tiers to detect regressions.
 
 ## Grading
+
+Tier 6 answers are scored automatically by file set F1 against `expected_files` (only paths that exist in the target count): F1 at least 0.9 is correct, at least 0.5 partial. Rubric since decision 0004: the right file and line inside the right function counts as naming the function.
 
 Grade each answer against ground truth only, never against another arm's answer.
 

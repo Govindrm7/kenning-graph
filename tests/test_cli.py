@@ -53,6 +53,16 @@ def test_dry_run_builds_workspaces_and_cleans_up(
     args = ["--questions", str(questions), "--target", str(repo), "run", "--arms", "arm1"]
     assert cli.main([*args, "--repeats", "2", "--dry-run", "--run-id", "t"]) == 0
     out = capsys.readouterr().out
-    assert "4 runs to do" in out and "max spend $4.00" in out
+    assert "4 runs to do" in out and "max spend $8.00" in out
     assert not (root / "t").exists()
     assert not (tmp_path / "results").exists()  # dry runs write nothing
+
+
+def test_suites_lists_online_boutique(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["suites"]) == 0
+    assert "online-boutique: 20 questions" in capsys.readouterr().out
+
+
+def test_missing_suite_is_a_clear_error() -> None:
+    with pytest.raises(SystemExit, match="no questions for suite"):
+        cli.main(["--suite", "nope", "validate"])

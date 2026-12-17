@@ -25,6 +25,7 @@ class Cell:
     cost: list[float] = field(default_factory=list)
     tool_calls: list[int] = field(default_factory=list)
     wall: list[float] = field(default_factory=list)
+    f1: list[float] = field(default_factory=list)
 
 
 def _fmt_mean(values: list[float] | list[int], digits: int = 0) -> str:
@@ -38,6 +39,7 @@ def build_report(
     questions: dict[str, Question],
     final_grades: dict[str, str],
     meta: dict[str, Any] | None = None,
+    known_files: frozenset[str] | None = None,
 ) -> str:
     cells: dict[tuple[str, int], Cell] = defaultdict(Cell)
     per_question: dict[tuple[str, str], list[float]] = defaultdict(list)
@@ -47,8 +49,11 @@ def build_report(
         question = questions[record["question_id"]]
         grade = final_grades.get(record["key"])
         cell = cells[(record["arm"], question.tier)]
+        auto = auto_grade(question, record.get("answer", ""), known_files)
+        if auto.files is not None:
+            cell.f1.append(auto.files.f1)
         if grade is None:
-            grade = auto_grade(question, record.get("answer", "")).suggested
+            grade = auto.suggested
             cell.provisional += 1
         cell.grades.append(grade)
         cell.errors += int(bool(record.get("is_error")))
@@ -83,8 +88,8 @@ def build_report(
 
     lines += [
         "| Tier | Arm | Runs | Correct | Partial | Wrong | Score | Mean tokens | Mean cost $ "
-        "| Mean tool calls | Mean seconds | Errors |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Mean tool calls | Mean seconds | File F1 | Errors |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for tier in sorted(TIER_NAMES):
         for arm in arms:
@@ -98,7 +103,8 @@ def build_report(
                 f"| {cell.grades.count('correct')} | {cell.grades.count('partial')} "
                 f"| {cell.grades.count('wrong')} | {score:.2f} | {_fmt_mean(cell.tokens)} "
                 f"| {_fmt_mean(cell.cost, 3)} | {_fmt_mean(cell.tool_calls, 1)} "
-                f"| {_fmt_mean(cell.wall, 1)} | {cell.errors} |"
+                f"| {_fmt_mean(cell.wall, 1)} | {_fmt_mean(cell.f1, 2) if cell.f1 else ''} "
+                f"| {cell.errors} |"
             )
 
     violations = [

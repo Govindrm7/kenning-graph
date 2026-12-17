@@ -58,7 +58,7 @@ def test_arm2_refuses_graph_from_another_commit(
     monkeypatch.setattr(ws, "_run", _fake_graphify_install)
     graph = _graph_dir(tmp_path, "b" * 40, "x")
     dest = tmp_path / "w3"
-    with pytest.raises(WorkspaceError, match="not the pinned commit"):
+    with pytest.raises(WorkspaceError, match="not the expected commit"):
         build_workspace(
             arm=ARMS["arm2"], target_root=repo, commit=commit, dest=dest, graph_dir=graph
         )

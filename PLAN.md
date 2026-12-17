@@ -2,7 +2,7 @@
 
 Name: **Kenning Graph** (a kenning names a thing by its connections; this project describes code by its edges)
 Team: Govind
-Status: Phase 0 done (ceiling result); deciding next step (decision 0003)
+Status: Eval v2 in progress (decisions 0003 option A and 0004)
 Last updated: December 2026
 
 ---
@@ -283,9 +283,68 @@ Design commitments: content addressed per-file facts (branches share storage), a
 
 ---
 
+## 15. Big picture: from finding code to changing it, at big team scale
+
+Added 2026-12-16 at the owner's request. Background: `notes/industry_landscape.md`.
+
+### The real problem
+
+In a big company, many teams work on many branches of a codebase that changes every hour. An agent (or Copilot) asked to make a change has to:
+
+1. **Find** the exact lines to change, among millions.
+2. **Understand the impact**: what else breaks, including across services (RPC, queues, flags, config), not just in the same file.
+3. **Coordinate**: know which teams own the affected code and which branch or version it is looking at.
+4. **Change** every right place, and nothing else.
+5. **Verify** that the change builds, passes tests and gets the right reviewers.
+
+Big tech covers these with separate internal systems (code search, Kythe or Glean, Bazel or Buck, OWNERS files, Rosie style change splitting). Open tools give agents only the first one or two. **Kenning's goal is to give an agent all five, as one set of tools, with every link explained.**
+
+### Snapshot today, moving target next
+
+Phase 0 and eval v2 answer the first question: on one frozen snapshot, can an agent find the right code and understand what a change affects? That is necessary, but big teams also face a moving target: branches, constant churn, and indexes that go stale. Tier 7 (stale index) starts measuring that; a later branch suite asks the same question on a feature branch and on main.
+
+### Capability map
+
+| Capability | Question the agent faces | Eval tier | Kenning piece | Phase |
+|---|---|---|---|---|
+| Find | Where is the code for X? | 1, 2, 3, 6 | Graph plus grep entry points, precise references | 0 to 3 |
+| Understand impact | What breaks across services if X changes? | 4 | Boundary extractors: gRPC, HTTP, Kafka topics, feature flags, env vars | 2 |
+| Coordinate | Which teams must approve? Which branch is this? | 5, 7 | Ownership facts from CODEOWNERS; branch aware, content addressed fact store | 2 to 4 |
+| Change | Which exact files and lines must change? | 6 now; 8 later (executed edits) | `change_scope` tool: files grouped by owning team (the Rosie pattern) | 4 |
+| Verify | Does it build, pass tests, reach the right reviewers? | 8 | Run tests in the workspace; runtime traces as `OBSERVED` edges | 5 |
+
+### Agent tools to ship (MCP, read only)
+
+- `find_symbol(name)`: precise definition and references
+- `who_calls(rpc | route | topic | flag)`: callers across services and languages
+- `blast_radius(change)`: affected code grouped by service and owning team, with confidence labels
+- `owners(path)`: owning teams and the CODEOWNERS rule that decided it
+- `change_scope(task)`: the file set a change must touch, grouped by owner
+- `freshness()`: which commit or branch the graph reflects, and what changed since
+
+### Milestones
+
+| Milestone | Content | Proof |
+|---|---|---|
+| M1 (now) | Eval v2 on OpenTelemetry Demo and Grafana, calibrated against the baseline | Baseline below about 0.7 on the hard tiers, or a documented ceiling |
+| M2 | Boundary extractors plus ownership facts, as Arm 3 | Arm 3 beats Arm 2 by at least 0.2 on Tiers 4 to 6, no tier worse |
+| M3 | Precision layer (SCIP for Go and TypeScript first) plus per commit, per branch store | Inferred edge precision above 95%; Tier 7 gap closed |
+| M4 | `change_scope` planning plus executed edit tasks with tests (Tier 8) | Higher test pass rate on multi-file changes than baseline |
+| M5 | Runtime `OBSERVED` edges from OpenTelemetry traces (the OpenTelemetry Demo is built for this), write-up, upstream PRs | Public results with numbers |
+
+Every milestone follows the same rule: measure first, keep only what moves a tier, and report regressions as clearly as gains.
+
+---
+
 ## 14. Progress log
 
 Newest first. Each entry: date, task, result, files.
+
+- 2026-12-16: **Big picture and industry note.** Added section 15 (find, understand impact, coordinate, change, verify; capability map, agent tools, milestones M1 to M5) and `notes/industry_landscape.md` (how Google, Meta, GitHub, Sourcegraph, Cursor, Anthropic, Amazon and Airbnb index code and use AI on it). Fixed `.gitignore`: the rule `targets/` also ignored `eval/targets/`, hiding new question files from git; now `/targets/`. OpenTelemetry Demo suite drafted (27 questions, validated, 3 claims spot checked) with Tier 7 graphs built at 3 older commits; Arm 1 calibration run started; Grafana suite being drafted.
+
+- 2026-12-16: **Eval harness v2 built.** Suites (`eval/targets/<suite>/questions.yaml`, `kenning --suite`), `kenning fetch` and `kenning build-graph` (including graphs at older commits in detached worktrees, for Tier 7), tiers 5 to 7 in the schema, Tier 6 file set F1 grading against files that really exist, a layout agnostic path matcher (it caught one shortened path in the Online Boutique ground truth, now fixed), suite name recorded in run metadata, CI fetches through `kenning fetch`. 64 tests pass. Grafana graph built at `7b66d77d`: 21,764 code files, 177,354 nodes, 1,093,017 edges, 438 MB `graph.json`, 3 min 49 s extract plus 33 s clustering; Graphify lookups take about 2.3 s each at this size. Note: one `git mv` was used to move the questions file, which staged that rename; plain moves from now on. Files: `src/kenning/{cli,paths,targets}.py`, `src/kenning/evaluation/{questions,workspace,grading,report,runner}.py`, `tests/`, `eval/targets/online-boutique/questions.yaml`, `scripts/setup_target.sh`, `.github/workflows/ci.yml`, `AGENTS.md`, eval skill.
+
+- 2026-12-16: **Owner chose option A, and asked that the eval cover big team conditions** (many teams, many branches, code changing constantly, agents that must find the exact lines and change them). Decision 0004 adds those: new targets OpenTelemetry Demo (polyglot, gRPC, HTTP, Kafka, feature flags; about 75k lines) and Grafana (multi-team monorepo; about 17,800 hand-written code files, 3.7M lines, 47 owning teams, 423 commits in one week); new tiers 5 (ownership), 6 (change localization, graded by file set F1), 7 (stale index); calibration against the baseline before freezing. Graphify on OpenTelemetry Demo: 8,367 nodes, 13,049 edges, 0 network level cross-service edges (6 into a shared library). Fixed `kenning stats`, which had counted .NET `packages.lock.json` links as hand-written cross-service edges (80 became 6); 3 tests added. Files: `notes/decisions/0004-eval-v2-big-team-conditions.md`, `src/kenning/graph_stats.py`, `tests/test_graph_stats.py`.
 
 - 2026-12-16: **Phase 0 complete: ceiling result, rethink point.** Run `phase0` (120 runs, 0 errors, 0 isolation violations, about 23 min). Scores Arm 1 vs Arm 2: Tier 1 1.00 vs 1.00, Tier 2 0.87 vs 0.93, Tier 3 1.00 vs 1.00, Tier 4 0.90 vs 0.93 (noise level). Arm 2 used 17% to 46% more tokens. 7 of 8 non-correct grades came from the strict symbol rule, not real errors. Blind graders found one ground truth error (T2-02, frontend card check); fixed openly with a `revised` note and all 6 entries regraded. Conclusion: Online Boutique is too small to show agents getting lost, so Phase 2 cannot be measured on it. This triggers section 10 ("stop and rethink"). Proposal: decision 0003 (larger target such as OpenTelemetry Demo, questions calibrated against the baseline, efficiency as a headline metric, softer symbol rule, optional Haiku side check). Grades are a first pass by four blind grader agents; owner spot check pending. Files: `notes/phase0_results.md`, `notes/decisions/0003-phase0-pivot.md`, `notes/decisions/0002-grpc-boundary-extractor.md` (on hold), `eval/results/phase0.*`, `eval/questions.yaml`.
 

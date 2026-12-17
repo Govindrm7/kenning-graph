@@ -96,3 +96,38 @@ def test_report_flags_regressions_and_provisional(question_set: QuestionSet) -> 
     assert "1 of 2 grades are provisional" in text
     assert "T1-01: arm2 scored 0.00 vs arm1 1.00" in text
     assert "| 1 lookup | arm1 | 1 | 1 | 0 | 0 | 1.00 |" in text
+
+
+def test_file_scoring_counts_only_real_files() -> None:
+    from kenning.evaluation.grading import score_files
+
+    answer = "Edit pkg/a/x.go, pkg/b/y.go and also docs/notes.md, plus config/fake.yaml."
+    known = frozenset({"pkg/a/x.go", "pkg/b/y.go", "pkg/c/z.go", "docs/notes.md"})
+    score = score_files(("pkg/a/x.go", "pkg/b/y.go", "pkg/c/z.go"), answer, known)
+    assert (score.expected, score.cited, score.hits) == (3, 3, 2)
+    assert score.recall == pytest.approx(2 / 3)
+    assert score.precision == pytest.approx(2 / 3)
+    assert score.f1 == pytest.approx(2 / 3)
+
+
+def test_tier6_auto_grade_uses_f1() -> None:
+    from kenning.evaluation.questions import parse_questions
+
+    commit = "a" * 40
+    data = {
+        "target": {"commit": commit},
+        "questions": [
+            {
+                "id": "T6-01",
+                "tier": 6,
+                "question": "Which files change?",
+                "ground_truth": {"summary": "s", "expected_files": ["a/x.go", "a/y.go"]},
+                "why_hard": "w",
+                "verified_by": "v",
+            }
+        ],
+    }
+    question = parse_questions(data).questions[0]
+    assert auto_grade(question, "a/x.go and a/y.go").suggested == "correct"
+    assert auto_grade(question, "only a/x.go").suggested == "partial"
+    assert auto_grade(question, "no idea").suggested == "wrong"

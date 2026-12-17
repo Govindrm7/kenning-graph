@@ -8,6 +8,8 @@ A research project that asks one question: does a code graph with **cross-servic
 
 We build on [Graphify](https://github.com/Graphify-Labs/graphify). We read and extend its `graph.json`; we do not fork or rebuild it. Our work is the layer Graphify lacks: boundary extractors (gRPC, HTTP routes, env vars, flags), a precision layer (LSP/SCIP confirmed edges), and an eval that proves or disproves the value of each.
 
+**North star** (`PLAN.md` section 15): help an agent in a big, multi-team, multi-branch codebase find the right code, understand what a change affects across services and teams, and make and verify the change. Today's eval measures the first two on a frozen snapshot; branches, churn and executed edits come next.
+
 `PLAN.md` is the full plan. Read sections 6, 7 and 10 before proposing any new work.
 
 ## Current phase: Phase 0 done, rethink point (see decision 0003)
@@ -36,13 +38,16 @@ For larger decisions use the `design-review` skill; it walks this process and pr
 | Tests | `uv run pytest` |
 | Lint and format | `uv run ruff check . && uv run ruff format --check .` |
 | Type check | `uv run mypy src tests` |
-| Fetch eval target at pinned commit | `bash scripts/setup_target.sh` |
-| Build Graphify graph (offline, code only) | `cd targets/microservices-demo && GRAPHIFY_BACKEND=none graphify extract . --code-only && GRAPHIFY_BACKEND=none graphify cluster-only . --no-label` |
-| Validate questions against the target | `uv run kenning validate` |
-| Graph statistics | `uv run kenning stats targets/microservices-demo/graphify-out/graph.json` |
-| Plan an eval run (free) | `uv run kenning run --dry-run` |
-| Run the eval (paid, owner approval) | `uv run kenning run --confirm-spend` |
+| List eval suites (targets) | `uv run kenning suites` |
+| Fetch a suite's target at its pinned commit | `uv run kenning --suite <suite> fetch` |
+| Build its Graphify graph (offline, code only) | `uv run kenning --suite <suite> build-graph` (add `--commit <sha>` for a Tier 7 stale graph) |
+| Validate questions against the target | `uv run kenning --suite <suite> validate` |
+| Graph statistics | `uv run kenning stats <target>/graphify-out/graph.json` |
+| Plan an eval run (free) | `uv run kenning --suite <suite> run --dry-run` |
+| Run the eval (uses the owner's subscription; owner approval) | `uv run kenning --suite <suite> run --confirm-spend` |
 | Blind review sheet, then report | `uv run kenning review <run_id>` then `uv run kenning report <run_id>` |
+
+Suites live in `eval/targets/<suite>/questions.yaml`; `--suite` defaults to `online-boutique`.
 
 Run tests, lint and type check before saying a change is done. If you could not run them, say which ones and why. Never pass `--confirm-spend` without the owner's approval in the conversation.
 
@@ -58,14 +63,15 @@ src/kenning/
   cli.py               the `kenning` command
   graph_stats.py       Graphify graph summary
   paths.py             repo locations; eval workspaces live OUTSIDE the repo
+  targets.py           fetch targets, build Graphify graphs (also at older commits)
   evaluation/          questions, workspaces, runner, grading, report
   extractors/          Phase 2 boundary extractors (empty until Phase 0 is done)
   precision/           Phase 3 SCIP/LSP resolver (empty until Phase 2 is done)
 tests/                 pytest suite; a fake `claude` lets runs be tested for free
 eval/
-  questions.yaml       questions plus ground truth, written before any run
+  targets/<suite>/     questions.yaml per target, ground truth written before any run
   results/             per run: .jsonl records, .meta.json, .review.yaml, .report.md
-scripts/               setup_target.sh
+scripts/               setup_target.sh (wraps kenning fetch)
 notes/                 findings and decisions, with dates and commands
 targets/               third party eval targets (git ignored, read only)
 ```

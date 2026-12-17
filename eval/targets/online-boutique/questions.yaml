@@ -7,6 +7,7 @@ target:
   repo: https://github.com/GoogleCloudPlatform/microservices-demo
   commit: bf5eb8237cf98aa42c3c94fd331c038738843646
   commit_date: 2026-12-15
+  local_dir: targets/microservices-demo
 status: draft, needs one human review pass before Arm 1 runs
 written: 2026-12-15
 
@@ -301,7 +302,7 @@ questions:
         - shippingservice
       nice_to_mention:
         - "wire compatible because field number 2 is unchanged"
-        - "emailservice templates/confirmation.html uses item.item.quantity"
+        - "emailservice src/emailservice/templates/confirmation.html uses item.item.quantity"
         - "Go code uses GetQuantity() or .Quantity; C# uses .Quantity in all three cart stores and CartService.cs"
       must_not_claim:
         - "recommendationservice is affected"

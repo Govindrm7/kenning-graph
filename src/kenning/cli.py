@@ -1,12 +1,15 @@
-"""Command line entry point: `kenning <command>`.
+"""Command line entry point: `kenning [--suite NAME] <command>`.
 
 Commands:
-  validate   check questions.yaml structure and ground truth against the pinned target
-  stats      summarize a Graphify graph.json
-  run        run eval arms (paid unless --dry-run; needs --confirm-spend)
-  review     write or refresh the blind review sheet for a run
-  report     print and save the tier by arm report for a run
-  audit      sample edges for a hand precision check, or summarize a finished audit
+  suites        list eval suites (targets)
+  validate      check a suite's questions and ground truth against its pinned target
+  fetch         clone or update a suite's target at its pinned commit (and Tier 7 commits)
+  build-graph   build the Graphify graph for a suite, at the pinned or an older commit
+  stats         summarize a Graphify graph.json
+  run           run eval arms (needs --confirm-spend unless --dry-run)
+  review        write or refresh the blind review sheet for a run
+  report        print and save the tier by arm report for a run
+  audit         sample edges for a hand precision check, or summarize a finished audit
 """
 
 from __future__ import annotations
@@ -14,12 +17,13 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from kenning import __version__, edge_audit, graph_stats
+from kenning import __version__, edge_audit, graph_stats, targets
 from kenning.evaluation.grading import build_review_entries, load_final_grades, write_review_sheet
 from kenning.evaluation.questions import (
     QuestionError,
@@ -40,48 +44,125 @@ from kenning.evaluation.runner import (
     run_question,
 )
 from kenning.evaluation.workspace import ARMS, WorkspaceError, build_workspace, tool_version
-from kenning.paths import DEFAULT_TARGET, QUESTIONS_FILE, RESULTS_DIR, workspaces_root
+from kenning.paths import (
+    DEFAULT_SUITE,
+    REPO_ROOT,
+    RESULTS_DIR,
+    available_suites,
+    graph_dir_for,
+    suite_questions,
+    workspaces_root,
+)
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
 
-def _load_checked(questions: Path, target: Path) -> QuestionSet:
-    """Load questions and refuse to continue if ground truth does not match the target."""
-    qs = load_questions(questions)
-    head = target_commit(target)
-    if head != qs.commit:
+@dataclass(frozen=True, slots=True)
+class Suite:
+    name: str
+    questions_path: Path
+    qs: QuestionSet
+    target_dir: Path
+
+
+def _suite(args: argparse.Namespace, name: str | None = None) -> Suite:
+    suite_name = name or args.suite
+    path: Path = args.questions or suite_questions(suite_name)
+    if not path.exists():
+        raise SystemExit(f"no questions for suite {suite_name!r} at {path}")
+    qs = load_questions(path)
+    if args.target is not None:
+        target_dir = args.target
+    elif qs.local_dir:
+        target_dir = REPO_ROOT / qs.local_dir
+    else:
+        raise SystemExit(f"{path}: target.local_dir is missing; pass --target")
+    return Suite(suite_name, path, qs, target_dir)
+
+
+def _checked(suite: Suite) -> Suite:
+    """Refuse to continue if the target is not at the pinned commit or ground truth is off."""
+    head = target_commit(suite.target_dir)
+    if head != suite.qs.commit:
         raise SystemExit(
-            f"target is at {head}, questions are pinned to {qs.commit}; run scripts/setup_target.sh"
+            f"{suite.target_dir} is at {head}, questions are pinned to {suite.qs.commit}; "
+            f"run: kenning --suite {suite.name} fetch"
         )
-    findings = verify_against_target(qs, target)
+    findings = verify_against_target(suite.qs, suite.target_dir)
     if findings:
         raise SystemExit(
             "ground truth does not match the target:\n  " + "\n  ".join(map(str, findings))
         )
-    return qs
+    return suite
+
+
+def _known_files(target_dir: Path) -> frozenset[str] | None:
+    """Tracked files of the target, so file citations can be checked against reality."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(target_dir), "ls-files"],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return frozenset(line for line in out.splitlines() if line)
+
+
+def cmd_suites(args: argparse.Namespace) -> int:
+    for name in available_suites():
+        qs = load_questions(suite_questions(name))
+        print(f"{name}: {len(qs.questions)} questions, target {qs.repo} @ {qs.commit[:8]}")
+    return 0
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
     try:
-        qs = _load_checked(args.questions, args.target)
+        suite = _checked(_suite(args))
     except QuestionError as exc:
         print(exc, file=sys.stderr)
         return 1
-    counts = ", ".join(f"tier {t}: {n}" for t, n in qs.tier_counts().items())
-    print(f"ok: {len(qs.questions)} questions ({counts}), all cited paths and symbols found")
+    counts = ", ".join(f"tier {t}: {n}" for t, n in suite.qs.tier_counts().items())
+    print(
+        f"ok: {suite.name}: {len(suite.qs.questions)} questions ({counts}), "
+        "all cited paths, symbols and commits found"
+    )
+    return 0
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    suite = _suite(args)
+    stale = [q.graph_commit for q in suite.qs.questions if q.graph_commit]
+    head = targets.fetch_target(suite.qs.repo, suite.target_dir, [suite.qs.commit, *stale])
+    print(
+        f"{suite.name}: {suite.target_dir} at {head[:8]} ({len(set(stale))} older commits fetched)"
+    )
+    return 0
+
+
+def cmd_build_graph(args: argparse.Namespace) -> int:
+    suite = _suite(args)
+    if args.commit and args.commit != suite.qs.commit:
+        out = targets.build_graph_at(suite.target_dir, suite.name, args.commit)
+    else:
+        _checked(suite)
+        out = targets.build_graph(suite.target_dir)
+    print(f"graph: {out / 'graph.json'}")
     return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    qs = _load_checked(args.questions, args.target)
+    suite = _checked(_suite(args))
     arms = [ARMS[name] for name in args.arms.split(",")]
     wanted = None if args.questions_filter == "all" else set(args.questions_filter.split(","))
-    questions = [q for q in qs.questions if wanted is None or q.id in wanted]
+    questions = [q for q in suite.qs.questions if wanted is None or q.id in wanted]
     if wanted and len(questions) != len(wanted):
         missing = wanted - {q.id for q in questions}
         raise SystemExit(f"unknown question ids: {', '.join(sorted(missing))}")
 
-    run_id = args.run_id or datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    run_id = args.run_id or f"{suite.name}-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
     results = RESULTS_DIR / f"{run_id}.jsonl"
     done = completed_keys(results)
     # Interleave arms inside each question so time of day and service load affect arms equally.
@@ -106,26 +187,34 @@ def cmd_run(args: argparse.Namespace) -> int:
     meta = RunMeta(
         run_id=run_id,
         model=args.model,
-        target_repo=qs.repo,
-        target_commit=qs.commit,
+        target_repo=suite.qs.repo,
+        target_commit=suite.qs.commit,
         graphify_version=tool_version("graphify"),
         claude_version=tool_version("claude"),
         kenning_version=__version__,
         prompt_version=PROMPT_VERSION,
         max_budget_usd=args.budget,
+        suite=suite.name,
     )
     if not args.dry_run:
-        meta_file = RESULTS_DIR / f"{run_id}.meta.json"
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        meta_file = RESULTS_DIR / f"{run_id}.meta.json"
         meta_file.write_text(json.dumps(asdict(meta), indent=2, sort_keys=True), encoding="utf-8")
 
     root = workspaces_root() / run_id
-    graph_dir = args.target / "graphify-out"
     for index, (repeat, question, arm) in enumerate(plan, start=1):
         dest = root / arm.name / f"{question.id}-r{repeat}"
+        graph_dir = graph_dir_for(
+            suite.target_dir, suite.name, suite.qs.commit, question.graph_commit
+        )
         try:
             workspace = build_workspace(
-                arm=arm, target_root=args.target, commit=qs.commit, dest=dest, graph_dir=graph_dir
+                arm=arm,
+                target_root=suite.target_dir,
+                commit=suite.qs.commit,
+                dest=dest,
+                graph_dir=graph_dir,
+                graph_commit=question.graph_commit,
             )
         except WorkspaceError as exc:
             print(
@@ -164,7 +253,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if not args.keep_workspaces:
         shutil.rmtree(root, ignore_errors=True)
     if not args.dry_run:
-        print(f"results: {results}\nnext: kenning review {run_id}")
+        print(f"results: {results}\nnext: kenning --suite {suite.name} review {run_id}")
     return 0
 
 
@@ -177,13 +266,21 @@ def _run_files(run_id: str) -> tuple[Path, Path, Path, Path]:
     )
 
 
+def _run_suite(args: argparse.Namespace, meta: dict[str, object] | None) -> Suite:
+    """The suite a run belongs to: from its metadata when recorded, else --suite."""
+    name = str(meta.get("suite") or "") if meta else ""
+    return _suite(args, name or None)
+
+
 def cmd_review(args: argparse.Namespace) -> int:
-    results, review, _, _ = _run_files(args.run_id)
+    results, review, _, meta_file = _run_files(args.run_id)
     records = load_records(results)
     if not records:
         raise SystemExit(f"no records in {results}")
-    qs = load_questions(args.questions)
-    kept = write_review_sheet(review, build_review_entries(records, qs.by_id()))
+    meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else None
+    suite = _run_suite(args, meta)
+    entries = build_review_entries(records, suite.qs.by_id(), _known_files(suite.target_dir))
+    kept = write_review_sheet(review, entries)
     print(f"wrote {review} ({len(records)} entries, {kept} existing grades kept)")
     return 0
 
@@ -193,18 +290,29 @@ def cmd_report(args: argparse.Namespace) -> int:
     records = load_records(results)
     if not records:
         raise SystemExit(f"no records in {results}")
-    qs = load_questions(args.questions)
     meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else None
-    text = build_report(records, qs.by_id(), load_final_grades(review), meta)
+    suite = _run_suite(args, meta)
+    text = build_report(
+        records,
+        suite.qs.by_id(),
+        load_final_grades(review),
+        meta,
+        _known_files(suite.target_dir),
+    )
     report.write_text(text, encoding="utf-8")
     print(text)
     return 0
 
 
 def cmd_audit_sample(args: argparse.Namespace) -> int:
+    suite = _suite(args)
     graph = json.loads(args.graph.read_text(encoding="utf-8"))
     sample, population = edge_audit.sample_edges(
-        graph, confidence=args.confidence, size=args.size, seed=args.seed, source_root=args.target
+        graph,
+        confidence=args.confidence,
+        size=args.size,
+        seed=args.seed,
+        source_root=suite.target_dir,
     )
     if args.out.exists() and not args.force:
         raise SystemExit(f"{args.out} exists; pass --force to overwrite (verdicts would be lost)")
@@ -221,13 +329,21 @@ def cmd_audit_summary(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kenning", description=__doc__.splitlines()[0])
     parser.add_argument("--version", action="version", version=f"kenning {__version__}")
-    parser.add_argument("--questions", type=Path, default=QUESTIONS_FILE)
-    parser.add_argument("--target", type=Path, default=DEFAULT_TARGET)
+    parser.add_argument("--suite", default=DEFAULT_SUITE, help="eval target, see: kenning suites")
+    parser.add_argument("--questions", type=Path, default=None, help="override questions file")
+    parser.add_argument("--target", type=Path, default=None, help="override target checkout")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("suites", help="list eval suites").set_defaults(func=cmd_suites)
     sub.add_parser("validate", help="check questions and ground truth").set_defaults(
         func=cmd_validate
     )
+    sub.add_parser("fetch", help="fetch the suite's target at its pinned commit").set_defaults(
+        func=cmd_fetch
+    )
+    build = sub.add_parser("build-graph", help="build the Graphify graph for the suite")
+    build.add_argument("--commit", default=None, help="older commit for stale index questions")
+    build.set_defaults(func=cmd_build_graph)
 
     stats = sub.add_parser("stats", help="summarize a Graphify graph.json")
     stats.add_argument("rest", nargs=argparse.REMAINDER)
@@ -235,15 +351,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="run eval arms")
     run.add_argument("--arms", default="arm1,arm2", help="comma separated: " + ",".join(ARMS))
-    run.add_argument(
-        "--only",
-        dest="questions_filter",
-        default="all",
-        help="comma separated question ids, or all",
-    )
+    run.add_argument("--only", dest="questions_filter", default="all", help="question ids, or all")
     run.add_argument("--repeats", type=int, default=3)
     run.add_argument("--model", default=DEFAULT_MODEL)
-    run.add_argument("--budget", type=float, default=1.0, help="max USD per single run")
+    run.add_argument("--budget", type=float, default=2.0, help="max USD per single run")
     run.add_argument("--timeout", type=int, default=900, help="seconds per single run")
     run.add_argument("--run-id", default=None, help="reuse to resume an interrupted run")
     run.add_argument("--dry-run", action="store_true", help="build workspaces, call nothing")

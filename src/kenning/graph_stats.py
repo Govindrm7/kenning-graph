@@ -26,7 +26,9 @@ GENERATED_PATTERN = re.compile(
     r"(genproto/|_pb2(_grpc)?\.py$|\.pb\.go$|_grpc\.pb\.go$|Grpc\.cs$|/protos?/)"
 )
 MANIFEST_PATTERN = re.compile(
-    r"(package(-lock)?\.json$|requirements(\.in|\.txt)$|go\.(mod|sum)$|\.csproj$|\.gradle$)"
+    r"(package(-lock)?\.json$|packages\.lock\.json$|requirements(\.in|\.txt)$|go\.(mod|sum)$"
+    r"|\.csproj$|\.gradle(\.kts)?$|pom\.xml$|Cargo\.(toml|lock)$|mix\.(exs|lock)$"
+    r"|composer\.(json|lock)$|Gemfile(\.lock)?$|\.lock$|pyproject\.toml$)"
 )
 
 

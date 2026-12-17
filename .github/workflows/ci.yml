@@ -33,7 +33,7 @@ jobs:
       # The real ground truth is checked against the pinned target, so a typo in an answer
       # fails CI instead of silently skewing the eval.
       - name: Fetch eval target at pinned commit
-        run: bash scripts/setup_target.sh
+        run: uv run kenning --suite online-boutique fetch
 
       - name: Validate questions
         run: uv run kenning validate

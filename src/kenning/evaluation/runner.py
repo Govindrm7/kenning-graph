@@ -159,6 +159,7 @@ class RunMeta:
     kenning_version: str
     prompt_version: str
     max_budget_usd: float
+    suite: str = ""
 
 
 @dataclass(frozen=True, slots=True)

@@ -39,11 +39,34 @@ class ItemCheck:
 
 
 @dataclass(frozen=True, slots=True)
+class FileScore:
+    """Change localization: how well the answer's file list matches the expected file set."""
+
+    expected: int
+    cited: int
+    hits: int
+
+    @property
+    def precision(self) -> float:
+        return self.hits / self.cited if self.cited else 0.0
+
+    @property
+    def recall(self) -> float:
+        return self.hits / self.expected if self.expected else 0.0
+
+    @property
+    def f1(self) -> float:
+        p, r = self.precision, self.recall
+        return 2 * p * r / (p + r) if p + r else 0.0
+
+
+@dataclass(frozen=True, slots=True)
 class AutoGrade:
     checks: tuple[ItemCheck, ...]
     must_not_claim: tuple[str, ...]
     suggested: str
     needs_review: bool
+    files: FileScore | None = None
 
     @property
     def coverage(self) -> str:
@@ -85,31 +108,69 @@ def check_item(item: str, answer: str) -> ItemCheck:
     return ItemCheck(item, "found" if hit else "missing")
 
 
-def auto_grade(question: Question, answer: str) -> AutoGrade:
-    checks = tuple(check_item(item, answer) for item in question.ground_truth.must_mention)
+def cited_files(answer: str, known_files: frozenset[str] | None = None) -> set[str]:
+    """Repo paths cited in an answer; with known_files, only paths that really exist."""
+    paths = {m.group("path").removeprefix("./") for m in PATH_REF.finditer(answer)}
+    return paths & known_files if known_files is not None else paths
+
+
+def score_files(
+    expected: tuple[str, ...], answer: str, known_files: frozenset[str] | None = None
+) -> FileScore:
+    cited = cited_files(answer, known_files)
+    return FileScore(expected=len(set(expected)), cited=len(cited), hits=len(cited & set(expected)))
+
+
+def _grade_from_f1(f1: float) -> str:
+    return "correct" if f1 >= 0.9 else "partial" if f1 >= 0.5 else "wrong"
+
+
+def _worse(a: str, b: str) -> str:
+    return a if SCORE[a] <= SCORE[b] else b
+
+
+def auto_grade(
+    question: Question, answer: str, known_files: frozenset[str] | None = None
+) -> AutoGrade:
+    gt = question.ground_truth
+    checks = tuple(check_item(item, answer) for item in gt.must_mention)
     auto = [c for c in checks if c.status != "manual"]
     found = sum(c.status == "found" for c in auto)
     manual = len(checks) - len(auto)
     if not answer.strip():
         suggested = "wrong"
+    elif not checks:
+        suggested = "correct"  # file set only; decided below
     elif auto and found == len(auto):
         suggested = "correct" if manual == 0 else "partial"
     elif found * 2 >= len(checks):
         suggested = "partial"
     else:
         suggested = "wrong"
-    needs_review = manual > 0 or bool(question.ground_truth.must_not_claim)
-    return AutoGrade(checks, question.ground_truth.must_not_claim, suggested, needs_review)
+    files = None
+    if gt.expected_files:
+        files = score_files(gt.expected_files, answer, known_files)
+        suggested = _worse(suggested, _grade_from_f1(files.f1)) if answer.strip() else "wrong"
+    needs_review = manual > 0 or bool(gt.must_not_claim)
+    return AutoGrade(checks, gt.must_not_claim, suggested, needs_review, files)
 
 
 def build_review_entries(
-    records: list[dict[str, Any]], questions: dict[str, Question]
+    records: list[dict[str, Any]],
+    questions: dict[str, Question],
+    known_files: frozenset[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Blind review entries, ordered by opaque key so arms interleave."""
     entries = []
     for record in sorted(records, key=lambda r: r["key"]):
         question = questions[record["question_id"]]
-        grade = auto_grade(question, record.get("answer", ""))
+        grade = auto_grade(question, record.get("answer", ""), known_files)
+        file_note = (
+            f"file F1 {grade.files.f1:.2f} (precision {grade.files.precision:.2f}, "
+            f"recall {grade.files.recall:.2f})"
+            if grade.files
+            else None
+        )
         entries.append(
             {
                 "key": record["key"],
@@ -122,6 +183,7 @@ def build_review_entries(
                 "answer": record.get("answer", ""),
                 "suggested": grade.suggested,
                 "coverage": grade.coverage,
+                "file_score": file_note,
                 "final_grade": "",
                 "notes": "",
             }

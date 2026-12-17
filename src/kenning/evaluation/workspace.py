@@ -107,7 +107,14 @@ def export_commit(target_root: Path, commit: str, dest: Path) -> None:
         tar.extractall(dest, filter="data")
 
 
-def graph_commit(graph_dir: Path) -> str | None:
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def read_graph_commit(graph_dir: Path) -> str | None:
     graph_file = graph_dir / "graph.json"
     try:
         value = json.loads(graph_file.read_text(encoding="utf-8")).get("built_at_commit")
@@ -149,8 +156,14 @@ def build_workspace(
     commit: str,
     dest: Path,
     graph_dir: Path | None = None,
+    graph_commit: str | None = None,
 ) -> Workspace:
-    """Create dest with the target at `commit`; add Graphify for arms that use it."""
+    """Create dest with the target at `commit`; add Graphify for arms that use it.
+
+    graph_commit is the commit the graph must have been built at: the workspace commit by
+    default, an older one for stale index (Tier 7) questions.
+    """
+    expected_graph = graph_commit or commit
     if dest.exists():
         raise WorkspaceError(f"workspace already exists: {dest}")
     dest.mkdir(parents=True)
@@ -159,11 +172,13 @@ def build_workspace(
         if arm.uses_graphify:
             if graph_dir is None:
                 raise WorkspaceError(f"{arm.name} needs graph_dir (graphify-out)")
-            built = graph_commit(graph_dir)
-            if built != commit:
+            built = read_graph_commit(graph_dir)
+            if built != expected_graph:
                 raise WorkspaceError(
-                    f"graph was built at {built}, not the pinned commit {commit}; rebuild it"
+                    f"graph was built at {built}, not the expected commit {expected_graph}; "
+                    "rebuild it with kenning build-graph"
                 )
+            original_root = _read_text(graph_dir / ".graphify_root")
             out = dest / "graphify-out"
             # The extraction cache is only needed to rebuild, and it is the biggest folder.
             shutil.copytree(graph_dir, out, ignore=shutil.ignore_patterns("cache"))
@@ -171,6 +186,8 @@ def build_workspace(
             # otherwise the agent is told about a path inside this repo.
             (out / ".graphify_root").write_text(str(dest.resolve()), encoding="utf-8")
             _assert_no_path_leak(out, target_root.resolve())
+            if original_root:
+                _assert_no_path_leak(out, Path(original_root))
             _run(["graphify", "install", "--project"], cwd=dest)
         workspace = Workspace(path=dest, arm=arm)
         preflight(workspace)
