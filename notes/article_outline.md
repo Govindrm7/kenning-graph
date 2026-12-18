@@ -2,8 +2,20 @@
 
 Same structure as the LedgerMind article (`LedgerMind_Medium_Article_v2`): plain English first, technical depth after, honest failures, FAQ, cost, stack. Final deliverables like LedgerMind: `Kenning_Medium_Article.docx` and `.html` with figures.
 
+## The story the data actually tells (updated 2026-12-17)
+
+The original pitch was "agents get lost in big repos, so give them a code graph". The measurements say something more interesting:
+
+1. A frontier agent with plain grep answered find, trace and impact questions correctly at 0.89 to 0.95, even on a 3.7 million line, 47 team repo.
+2. Adding a popular code graph (Graphify) made it slightly worse overall and cost about a third more tokens per correct answer, across 348 runs on two repos.
+3. A smaller, ten times cheaper model (Haiku) with grep was as accurate.
+4. The one place a tool clearly helped: team ownership, where exact CODEOWNERS rules beat grep by about 0.2, at lower cost.
+5. A tool can also hurt: when it gave agents a confident verdict, they stopped reading code and missed details (removed code questions dropped from 0.96 to 0.79).
+6. Ten times, my own answer keys were wrong or asked for more than the question, and the agents under test were right; blind graders caught it (one more is pending a decision).
+
 ## Working titles
 
+- I Gave AI Agents a Code Graph for a 3.7M Line Repo. Plain Grep Won.
 - I Tested Whether Code Graphs Help AI Agents in Big Codebases. Plain Grep Kept Winning.
 - What Actually Helps an AI Agent Find the Right Code in a Million Line Repo?
 - Kenning Graph: Teaching AI Agents How Services Really Connect

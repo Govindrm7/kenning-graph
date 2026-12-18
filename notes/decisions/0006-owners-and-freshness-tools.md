@@ -1,6 +1,6 @@
 # 0006: `owners` and `freshness` tools (step A of decision 0005)
 
-Date: 2026-12-16   Status: proposed; build after the v2 comparison results
+Date: 2026-12-16   Status: accepted by owner; first version built (see Build status)
 
 ## Problem
 
@@ -37,3 +37,11 @@ Kill criterion: Arm 3 must beat Arm 1 by at least 0.2 on the new questions with 
 - GitHub's exact matching for trailing wildcards is documented only by example; the tool reports ambiguity instead of guessing.
 - Residual classification can misfire on unusual generated file layouts; start with explicit markers and report "unknown" otherwise.
 - The tools could add tokens without helping; the efficiency numbers from the v2 comparison set the bar.
+
+## Build status (2026-12-16)
+
+- `kenning-tools owners` and `kenning-tools usages` built (`src/kenning/agent_tools.py`, console script). `usages` scans the 26,090 file Grafana checkout in about 1.3 s with ripgrep (Python fallback when ripgrep is missing) and returns a LIVE, NOT IN CODE, or RESIDUAL verdict with deletion markers found on the same or nearby lines.
+- Arm 3 = Arm 1 plus `kenning-tools`, delivered like Graphify's Arm 2 (a section appended to the workspace CLAUDE.md, the command allowlisted). Preflight checks that only Arm 3 has the section and that the command is on PATH.
+- The `freshness(since=commit)` diff view is not built yet: workspaces carry no git history, so it needs a precomputed change list per graph commit. `usages` covers the residual code case first.
+
+**Contamination caveat.** The tools were designed after seeing v2 calibration failures (for example Grafana T7-04, whose removed toggle is exactly what `usages` flags as RESIDUAL). Arm 3 results on the frozen v2 suites will be reported, but labeled as designed with knowledge of those failures. The fair test is the new `grafana-coord` and `otel-coord` suites, written by separate agents who were told only the failure categories, not how the tools work.
