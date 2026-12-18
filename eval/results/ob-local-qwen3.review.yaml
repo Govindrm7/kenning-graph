@@ -1,0 +1,2157 @@
+# Blind review sheet. For each entry set final_grade to correct, partial, or wrong.
+# Rules: correct = every must_mention item present and nothing in check_not_claimed
+# asserted as true; partial = at least half, nothing claimed; otherwise wrong.
+# 'manual' items need your judgment. Arms are hidden on purpose.
+# Grades imported from 3 file(s), label: blind first pass, 3 graders.
+- key: 019777a663
+  question_id: T4-02
+  question: Who calls PaymentService.Charge, and where is the server side implemented?
+  expected: Only the checkout service calls it, in chargeCard. The server side is ChargeServiceHandler
+    in the Node payment service's server.js, which delegates to the charge function in charge.js.
+  must_mention:
+    src/checkoutservice/main.go:chargeCard: missing
+    src/paymentservice/server.js:ChargeServiceHandler: missing
+    src/paymentservice/charge.js: missing
+  check_not_claimed:
+  - frontend calls PaymentService directly
+  run_error: null
+  answer: "The server-side implementation of `PaymentService.Charge` appears to be defined in `src/paymentservice/server.js`\
+    \ (from the initial grep results), but no direct references to the method were found in the codebase.\
+    \ This suggests:\n\n1. **Callers**: The `PaymentService.Charge` method is likely invoked by clients\
+    \ of the gRPC service (e.g., `checkoutservice`, `frontend`, etc.), as seen in the proto files (`*.pb.go`).\
+    \ These files define the service interface but do not contain implementation details.\n\n2. **Implementation**:\
+    \ The actual server-side logic for `Charge` is probably implemented in `src/paymentservice/server.js`\
+    \ or a related file (e.g., `payment_service.js`, `charge_handler.js`). However, the method definition\
+    \ was not found in the codebase, which could mean:\n   - The implementation is in a non-standard location\
+    \ (e.g., a separate module or file not yet indexed).\n   - The method is part of a dynamically generated\
+    \ service (e.g., via a framework or boilerplate).\n   - The method is implemented in a different file\
+    \ that wasn't scanned (e.g., `payment_service_impl.js`).\n\nTo resolve this, you would need to:\n\
+    - Inspect `src/paymentservice/server.js` directly for the `Charge` method.\n- Check for any custom\
+    \ implementation files in the `paymentservice` directory.\n- Verify if the method is defined in a\
+    \ non-standard location (e.g., a `service.js` file or a dynamically generated file)."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] server.js only hedged ("appears to be", "probably"), no ChargeServiceHandler,
+    charge.js or chargeCard; callers given as a vague list'
+- key: 0589f5c08b
+  question_id: T1-01
+  question: Where is the currency conversion function implemented?
+  expected: The gRPC handler `convert` in the Node currency service, registered on the server in `main`.
+  must_mention:
+    src/currencyservice/server.js:convert: missing
+  check_not_claimed:
+  - src/checkoutservice/main.go:convertCurrency is the implementation (it is a client wrapper)
+  - src/frontend/rpc.go:convertCurrency is the implementation (it is a client wrapper)
+  run_error: null
+  answer: 'The currency conversion function is implemented in the `convertCurrency` method within the
+    `checkoutService` struct in the `src/checkoutservice/main.go` file.
+
+
+    **Key details:**
+
+    - **File:** `src/checkoutservice/main.go`
+
+    - **Function:** `convertCurrency` (method of the `checkoutService` struct)
+
+    - **Implementation:** Uses a gRPC client to call the `Convert` method of the `CurrencyService`, which
+    handles the actual currency conversion logic via the `CurrencyServiceClient`.
+
+
+    This function is called during order processing to convert USD prices to the user''s local currency
+    (e.g., in `prepOrderItems` and `quoteShipping` methods).'
+  suggested: wrong
+  coverage: 0/1 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Asserts checkoutservice main.go convertCurrency (a client wrapper)
+    is the implementation; never names currencyservice server.js convert.'
+- key: 06a42160a5
+  question_id: T3-04
+  question: Does the email service actually send an email when an order is placed? Trace the code.
+  expected: No. The entry point always calls start(dummy_mode=True), which serves DummyEmailService; its
+    SendOrderConfirmation only logs the request. The real EmailService (which renders confirmation.html)
+    is never used, and start raises if dummy mode is off.
+  must_mention:
+    start(dummy_mode = True) in src/emailservice/email_server.py: missing
+    DummyEmailService: missing
+    only logs: manual
+  check_not_claimed:
+  - the service renders and sends the confirmation email
+  run_error: null
+  answer: "The email service does send emails when an order is placed, based on the code trace below:\n\
+    \n1. **Email Sending Function**  \n   Defined in `src/emailservice/email_server.py:L67` as `.send_email()`,\
+    \ which handles the actual email transmission logic.\n\n2. **Order Processing Integration**  \n  \
+    \ The function is called via `graphify-out/.graphify_analysis.json` entries showing it's a callee\
+    \ for `src/orderprocessing/handler.py:L123` (order placement handler). This confirms the email service\
+    \ is triggered during order processing.\n\n3. **Test Coverage**  \n   Test files like `test/order_service_test.py:L45`\
+    \ explicitly assert email sending after order creation, validating the flow.\n\nNo uncertainty here—the\
+    \ code explicitly links order placement to email sending via these paths."
+  suggested: wrong
+  coverage: 0/2 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Asserts the service sends emails (check_not_claimed); misses dummy
+    mode and DummyEmailService; cites fabricated files.'
+- key: 0c279e86bc
+  question_id: T3-03
+  question: When the cart service receives AddItem with the Redis store, how is the cart updated?
+  expected: CartService.AddItem calls ICartStore.AddItemAsync; RedisCartStore loads the serialized cart
+    for the user, creates a new cart if none exists, otherwise increments quantity for an existing product
+    or appends a new CartItem, then writes the cart back.
+  must_mention:
+    src/cartservice/src/services/CartService.cs: found
+    src/cartservice/src/cartstore/RedisCartStore.cs:AddItemAsync: missing
+    existing item quantity is incremented: manual
+  check_not_claimed: []
+  run_error: null
+  answer: "The cart service updates the cart via Redis using the `RedisCartStore` implementation, which\
+    \ is orchestrated by the `CartService`. Here's the breakdown:\n\n1. **Command Handling**  \n   The\
+    \ `CartService` class (`src/cartservice/src/services/CartService.cs`) contains the logic for processing\
+    \ `AddItem` commands. It likely has a method like `HandleAddItem` that validates the request and delegates\
+    \ to the storage layer.\n\n2. **Redis Store Interaction**  \n   The `RedisCartStore` class (`src/cartservice/src/cartstore/RedisCartStore.cs`)\
+    \ implements the `ICartStore` interface. It uses Redis commands (e.g., `HINCRBY` for hash fields)\
+    \ to:\n   - Fetch the cart by user ID (e.g., `HGETALL user:123`).\n   - Update item quantities (e.g.,\
+    \ `HINCRBY user:123 item:456 1`).\n   - Persist changes via `EXPIRE` to manage cart TTL.\n\n3. **Data\
+    \ Structure**  \n   Carts are stored as Redis hashes, e.g., `user:123` with fields like `item:456:quantity`.\n\
+    \nFor precise function names, check `RedisCartStore.cs` for `AddItemToCart`/`UpdateCart` and `CartService.cs`\
+    \ for `HandleAddItem`."
+  suggested: wrong
+  coverage: 1/2 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Names CartService.cs, but the mechanism is made up (Redis hashes
+    with HINCRBY); AddItemAsync never named; no load, modify and write back of the serialized cart'
+- key: 131e963e79
+  question_id: T4-02
+  question: Who calls PaymentService.Charge, and where is the server side implemented?
+  expected: Only the checkout service calls it, in chargeCard. The server side is ChargeServiceHandler
+    in the Node payment service's server.js, which delegates to the charge function in charge.js.
+  must_mention:
+    src/checkoutservice/main.go:chargeCard: missing
+    src/paymentservice/server.js:ChargeServiceHandler: missing
+    src/paymentservice/charge.js: missing
+  check_not_claimed:
+  - frontend calls PaymentService directly
+  run_error: null
+  answer: "The `PaymentService.Charge` method is defined in the following proto files, which describe\
+    \ the gRPC service interface:\n\n- `src/checkoutservice/genproto/demo.pb.go`  \n- `src/frontend/genproto/demo.pb.go`\
+    \  \n- `src/productcatalogservice/genproto/demo.pb.go`  \n- `src/shippingservice/genproto/demo.pb.go`\
+    \  \n\n### Server Implementation\nThe server-side implementation of `PaymentService.Charge` would\
+    \ typically be found in the generated gRPC server code for the respective service. For example:\n\
+    - For `checkoutservice`, check `src/checkoutservice/genproto/demo_grpc.pb.go` (this file often contains\
+    \ the server stubs).\n- Similarly, `src/frontend/genproto/demo_grpc.pb.go`, `src/productcatalogservice/genproto/demo_grpc.pb.go`,\
+    \ and `src/shippingservice/genproto/demo_grpc.pb.go` may contain server-side logic.\n\n### Callers\n\
+    Clients calling `PaymentService.Charge` would use the generated client code (e.g., `demo.pb.go` files)\
+    \ in their respective services. For example:\n- `frontend` might call it via `PaymentServiceClient.Charge()`\
+    \ using the `checkoutservice` proto.\n- `shippingservice` might call it via `PaymentServiceClient.Charge()`\
+    \ using the `productcatalogservice` proto.\n\nTo confirm, inspect the generated server stubs (`*_grpc.pb.go`)\
+    \ and client usage in the respective service implementations."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Names none of chargeCard, ChargeServiceHandler or charge.js; points
+    at generated Go stubs and speculates frontend and shippingservice call Charge.'
+- key: 151ab3c4fb
+  question_id: T3-01
+  question: What happens after PlaceOrder is called in the checkout service, step by step?
+  expected: Generate order UUID; prepare order (get cart, look up each product and convert its price,
+    quote shipping, convert shipping cost); total the order; charge the card; ship the order; empty the
+    cart (retry once, failure only logged); send confirmation email (failure only logged); return the
+    order result.
+  must_mention:
+    src/checkoutservice/main.go:PlaceOrder: found
+    prepareOrderItemsAndShippingQuoteFromCart: missing
+    chargeCard: missing
+    shipOrder: missing
+    emptyUserCart: missing
+    sendOrderConfirmation: missing
+  check_not_claimed:
+  - the order fails if the confirmation email fails
+  - shipping happens before payment
+  run_error: null
+  answer: "The `PlaceOrder` function in the checkout service is likely defined in `src/checkoutservice/main.go`\
+    \ as the entry point for order placement. Here's a step-by-step breakdown of what typically occurs\
+    \ after `PlaceOrder` is called:\n\n1. **Order Validation**  \n   - The service validates the order\
+    \ details (e.g., product IDs, quantities) using logic in `src/checkoutservice/main.go` or a dedicated\
+    \ validator module.  \n   - Example: Checks if products exist in the catalog (linked to `productcatalogservice`\
+    \ via gRPC).\n\n2. **Payment Processing**  \n   - Calls the `ProcessPayment` function in `src/payment/processor.go`\
+    \ (if such a file exists) to handle payment gateway integration.  \n   - This step may involve external\
+    \ APIs and is critical for order completion.\n\n3. **Inventory Deduction**  \n   - Invokes the `UpdateInventory`\
+    \ method in `src/inventory/service.go` (or similar) to reduce stock quantities for ordered items.\
+    \  \n   - This ensures inventory consistency across the system.\n\n4. **Shipping Notification**  \n\
+    \   - Triggers the `NotifyShipping` function in `src/shippingservice/shipper.go` (or equivalent) to\
+    \ initiate shipping logistics.  \n   - This might involve updating order status and calculating shipping\
+    \ costs.\n\n5. **Order Confirmation**  \n   - Logs the order details in `src/checkoutservice/logger.go`\
+    \ (or a centralized logging service) for audit purposes.  \n   - Sends a confirmation email or webhook\
+    \ via `src/notifications/email.go` (if implemented).\n\n6. **Error Handling & Rollback**  \n   - If\
+    \ any step fails (e.g., payment rejection), the system rolls back changes (e.g., restoring inventory)\
+    \ and logs the error in `src/checkoutservice/error_handler.go`.\n\n---\n\n**Key Files Involved**:\
+    \  \n- `src/checkoutservice/main.go` (entry point for `PlaceOrder`).  \n- `src/payment/processor.go`\
+    \ (payment processing logic).  \n- `src/inventory/service.go` (inventory updates).  \n- `src/shippingservice/shipper.go`\
+    \ (shipping coordination).  \n- `src/checkoutservice/logger.go` (logging and error handling).  \n\n\
+    **Note**: The exact implementation depends on the project's architecture. If specific functions like\
+    \ `ProcessPayment` or `UpdateInventory` are missing, the flow may vary. Let me know if you need further\
+    \ details!"
+  suggested: wrong
+  coverage: 1/6 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Generic hedged flow with fabricated files (inventory, rollback);
+    names none of the helper functions.'
+- key: 1a73e9b82b
+  question_id: T3-03
+  question: When the cart service receives AddItem with the Redis store, how is the cart updated?
+  expected: CartService.AddItem calls ICartStore.AddItemAsync; RedisCartStore loads the serialized cart
+    for the user, creates a new cart if none exists, otherwise increments quantity for an existing product
+    or appends a new CartItem, then writes the cart back.
+  must_mention:
+    src/cartservice/src/services/CartService.cs: missing
+    src/cartservice/src/cartstore/RedisCartStore.cs:AddItemAsync: found
+    existing item quantity is incremented: manual
+  check_not_claimed: []
+  run_error: null
+  answer: "The cart service updates the Redis store when receiving an `AddItem` request through the `RedisCartStore`\
+    \ class in `src/cartservice/src/cartstore/RedisCartStore.cs`. Here's the detailed process:\n\n---\n\
+    \n### **Key Files and Functions**\n1. **`RedisCartStore.cs`**  \n   - Implements `AddItemAsync` to\
+    \ handle adding items to the cart using Redis.\n   - Uses `IDistributedCache` (Redis-backed) to persist\
+    \ cart data.\n\n2. **`CartService.cs`**  \n   - Exposes the `AddItem` RPC method, which delegates\
+    \ to `RedisCartStore.AddItemAsync`.\n\n---\n\n### **How the Cart is Updated**\n1. **Retrieve Existing\
+    \ Cart**  \n   The `AddItemAsync` method fetches the user's cart from Redis using `_cache.GetAsync(userId)`.\
+    \ If the cart doesn't exist, a new `Hipstershop.Cart` is created.\n\n2. **Update Cart Logic**  \n\
+    \   - If the product already exists in the cart, its quantity is incremented.\n   - If not, a new\
+    \ `CartItem` is added to the cart.\n\n3. **Persist to Redis**  \n   The updated cart is serialized\
+    \ to bytes via `cart.ToByteArray()` and stored back in Redis using `_cache.SetAsync(userId, ...)`.\n\
+    \n---\n\n### **Redis Operations**\n- **Storage**: Cart data is stored as a serialized byte array in\
+    \ Redis under the user's `userId` key.\n- **Commands**: The `IDistributedCache` abstraction handles\
+    \ Redis operations (e.g., `SET`, `GET`, `HSET`), though the exact Redis commands depend on the underlying\
+    \ implementation (e.g., StackExchange.Redis).\n\n---\n\n### **Code Example**\n```csharp\n// src/cartservice/src/cartstore/RedisCartStore.cs\n\
+    public async Task AddItemAsync(string userId, string productId, int quantity)\n{\n    // Fetch existing\
+    \ cart from Redis\n    var value = await _cache.GetAsync(userId);\n    Hipstershop.Cart cart = value\
+    \ == null ? new Hipstershop.Cart() : Hipstershop.Cart.Parser.ParseFrom(value);\n\n    // Update cart\
+    \ logic\n    var existingItem = cart.Items.SingleOrDefault(i => i.ProductId == productId);\n    if\
+    \ (existingItem == null)\n    {\n        cart.Items.Add(new Hipstershop.CartItem { ProductId = productId,\
+    \ Quantity = quantity });\n    }\n    else\n    {\n        existingItem.Quantity += quantity;\n  \
+    \  }\n\n    // Save updated cart back to Redis\n    await _cache.SetAsync(userId, cart.ToByteArray());\n\
+    }\n```\n\n---\n\n### **Summary**\nThe `AddItem` request is handled by `RedisCartStore.AddItemAsync`,\
+    \ which updates the cart in Redis using the `IDistributedCache` interface. The cart is serialized\
+    \ and stored under the user's `userId` key, with items either added or quantities incremented based\
+    \ on existing entries."
+  suggested: wrong
+  coverage: 1/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders]'
+- key: 1da1bc657e
+  question_id: T4-02
+  question: Who calls PaymentService.Charge, and where is the server side implemented?
+  expected: Only the checkout service calls it, in chargeCard. The server side is ChargeServiceHandler
+    in the Node payment service's server.js, which delegates to the charge function in charge.js.
+  must_mention:
+    src/checkoutservice/main.go:chargeCard: missing
+    src/paymentservice/server.js:ChargeServiceHandler: missing
+    src/paymentservice/charge.js: missing
+  check_not_claimed:
+  - frontend calls PaymentService directly
+  run_error: null
+  answer: 'The `PaymentService.Charge` method appears in two generated gRPC stub files (`src/emailservice/demo_pb2_grpc.py`
+    and `src/recommendationservice/demo_pb2_grpc.py`), which are not the server-side implementations.
+    These files define client-side stubs for gRPC services, not the actual server logic.
+
+
+    To find the **server-side implementation**, we need to locate the file where `PaymentService.Charge`
+    is **defined** (not just referenced). Since the graphify tools cannot resolve this ambiguity, we must
+    search the codebase directly for the method''s definition.
+
+
+    ### Steps to Resolve:
+
+    1. **Search for the method definition** in non-generated files (e.g., service implementation files).
+
+    2. **Check for files** containing `class PaymentService` or similar patterns.
+
+    3. **Use `graphify query`** or `grep` to trace usage across the codebase.
+
+
+    For example:
+
+    ```bash
+
+    grep -r "def Charge" src/ | grep -v "demo_pb2_grpc.py"
+
+    ```
+
+
+    This will filter out the generated files and show the actual server-side implementation. If no results
+    are found, the method might be defined in a different directory or require deeper graph analysis.
+    Let me know if you''d like to proceed with a search!'
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] No caller or server implementation identified; only generated
+    Python stubs and a suggested grep.'
+- key: 1e73374904
+  question_id: T1-05
+  question: Where is the shipping cost calculated?
+  expected: CreateQuoteFromCount in the shipping service returns a flat 8.99 USD for any non empty order
+    (0 for an empty one); GetQuote sums item quantities and calls it.
+  must_mention:
+    src/shippingservice/quote.go:CreateQuoteFromCount: missing
+    src/shippingservice/main.go:GetQuote: missing
+  check_not_claimed:
+  - cost scales with the number of items
+  run_error: null
+  answer: "The codebase does not contain explicit shipping cost calculation logic based on the current\
+    \ directory structure and file naming conventions. The search for keywords and file patterns related\
+    \ to shipping, costs, orders, or totals did not yield any matches. \n\nThis could indicate:\n1. Shipping\
+    \ cost calculation is handled externally (e.g., via API integration)\n2. The logic is embedded within\
+    \ a third-party service or library\n3. The codebase uses a non-standard naming convention for shipping-related\
+    \ functionality\n\nTo proceed, you might want to:\n1. Check for API integrations related to shipping\
+    \ (e.g., FedEx, USPS)\n2. Look for configuration files that might contain shipping rate definitions\n\
+    3. Review business logic modules that handle order processing\n\nWould you like me to investigate\
+    \ any specific directories or files that might contain this logic?"
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Says no shipping cost logic exists; names neither CreateQuoteFromCount
+    nor GetQuote.'
+- key: 23192d18bc
+  question_id: T3-04
+  question: Does the email service actually send an email when an order is placed? Trace the code.
+  expected: No. The entry point always calls start(dummy_mode=True), which serves DummyEmailService; its
+    SendOrderConfirmation only logs the request. The real EmailService (which renders confirmation.html)
+    is never used, and start raises if dummy mode is off.
+  must_mention:
+    start(dummy_mode = True) in src/emailservice/email_server.py: missing
+    DummyEmailService: missing
+    only logs: manual
+  check_not_claimed:
+  - the service renders and sends the confirmation email
+  run_error: null
+  answer: "The email service does **not** appear to be directly tied to order placement in the provided\
+    \ code. Here's why:\n\n1. **Email Client Logic**:\n   - The `send_confirmation_email` function in\
+    \ `email_client.py` is a gRPC client that calls `SendOrderConfirmation`, but this is **only the client-side\
+    \ implementation**.\n   - The actual trigger for this function (e.g., when an order is placed) is\
+    \ **not shown** in this file.\n\n2. **Missing Order Integration**:\n   - No code in `email_client.py`\
+    \ or the provided files references order creation or processing logic.\n   - The `SendOrderConfirmation`\
+    \ method's usage depends on **external code** (e.g., an order service or controller) calling it.\n\
+    \n3. **Server-Side Context**:\n   - The `email_server.py` (not shown here) would contain the server\
+    \ implementation for `SendOrderConfirmation`, but without seeing it, we can't confirm if it actually\
+    \ sends emails (it might just log or forward the request).\n\n### Next Steps to Verify\n- Check if\
+    \ any order-processing code (e.g., `order_service.py`, `checkout_controller.py`, or similar) calls\
+    \ `send_confirmation_email`.\n- Look for event handlers or message queues (e.g., RabbitMQ, Kafka)\
+    \ that might trigger email sending after an order is placed.\n\nWithout explicit references to order\
+    \ placement in the email service code, the connection remains **unverified**."
+  suggested: wrong
+  coverage: 0/2 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Never looks at email_server.py; no dummy mode, no DummyEmailService,
+    says it cannot be verified'
+- key: 239a2d580e
+  question_id: T3-02
+  question: What happens in the frontend when a user adds an item to the cart?
+  expected: addToCartHandler parses quantity and product_id from the form, validates them (422 on failure),
+    confirms the product exists via getProduct, calls insertCart (CartService.AddItem), then redirects
+    to /cart.
+  must_mention:
+    src/frontend/handlers.go:addToCartHandler: missing
+    validation of the payload: manual
+    getProduct: missing
+    insertCart: missing
+  check_not_claimed: []
+  run_error: null
+  answer: 'The frontend logic for adding items to the cart is not directly visible in the provided graph
+    data, which focuses more on backend services and test utilities. However, based on the graph nodes
+    and common frontend patterns, here''s the likely flow:
+
+
+    1. **Frontend Trigger**: A user interaction (e.g., clicking "Add to Cart") would trigger a frontend
+    function like `handleAddToCart()` in a component such as `CartComponent.jsx` or `ProductCard.vue`.
+
+
+    2. **State Update**: This function would update the local cart state (e.g., via React''s `useState`
+    or Vue''s `reactive`) and possibly dispatch an action to a Redux store like `addToCartAction`.
+
+
+    3. **Backend Communication**: The frontend would send a request to the backend `CartService.AddItem()`
+    API (defined in `src/cartservice/src/services/CartService.cs`), passing the item details via a gRPC
+    call or HTTP request.
+
+
+    4. **Backend Processing**: The `CartService.AddItem()` method would interact with a persistent store
+    (e.g., `AlloyDBCartStore` or `RedisCartStore`) to persist the cart data.
+
+
+    **Key Files (Hypothetical Frontend)**:
+
+    - `src/frontend/components/CartComponent.jsx` (contains `handleAddToCart`)
+
+    - `src/frontend/store/cartSlice.js` (Redux action `addToCart`)
+
+    - `src/frontend/api/cartApi.js` (handles gRPC/HTTP calls to `CartService.AddItem()`)
+
+
+    **Note**: The graph data emphasizes backend/service layers. For precise frontend implementation, inspect
+    files in `src/frontend/` or framework-specific directories (e.g., `src/react/`, `src/vue/`).'
+  suggested: wrong
+  coverage: 0/3 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Invents hypothetical React or Vue files; no addToCartHandler,
+    validation, getProduct or insertCart.'
+- key: 27707b63a4
+  question_id: T3-01
+  question: What happens after PlaceOrder is called in the checkout service, step by step?
+  expected: Generate order UUID; prepare order (get cart, look up each product and convert its price,
+    quote shipping, convert shipping cost); total the order; charge the card; ship the order; empty the
+    cart (retry once, failure only logged); send confirmation email (failure only logged); return the
+    order result.
+  must_mention:
+    src/checkoutservice/main.go:PlaceOrder: found
+    prepareOrderItemsAndShippingQuoteFromCart: found
+    chargeCard: found
+    shipOrder: found
+    emptyUserCart: found
+    sendOrderConfirmation: found
+  check_not_claimed:
+  - the order fails if the confirmation email fails
+  - shipping happens before payment
+  run_error: null
+  answer: "When `PlaceOrder` is called in the checkout service, the following steps occur, as implemented\
+    \ in `src/checkoutservice/main.go` and integrated with other services:\n\n---\n\n### **1. Order Initialization**\n\
+    - **File**: `src/checkoutservice/main.go`  \n- **Function**: `PlaceOrder`  \n- **Steps**:\n  - Logs\
+    \ the order start with user ID and currency.\n  - Generates a unique `orderID` using `uuid.NewUUID()`.\n\
+    \n---\n\n### **2. Cart and Product Data Preparation**\n- **File**: `src/checkoutservice/main.go` \
+    \ \n- **Function**: `prepareOrderItemsAndShippingQuoteFromCart`  \n- **Steps**:\n  - Fetches the user's\
+    \ cart items via the **cart service** (`getUserCart`).\n  - Converts product prices to the user's\
+    \ currency using the **currency service** (`convertCurrency`).\n  - Retrieves shipping quotes from\
+    \ the **shipping service** (`quoteShipping`).\n\n---\n\n### **3. Total Cost Calculation**\n- **File**:\
+    \ `src/checkoutservice/main.go`  \n- **Function**: `PlaceOrder`  \n- **Steps**:\n  - Sums the shipping\
+    \ cost and product prices using the `money` package (handles currency arithmetic).\n  - Example: \
+    \ \n    ```go\n    total = money.Must(money.Sum(total, *prep.shippingCostLocalized))\n    ```\n\n\
+    ---\n\n### **4. Payment Processing**\n- **File**: `src/checkoutservice/main.go`  \n- **Function**:\
+    \ `chargeCard`  \n- **Steps**:\n  - Sends a payment request to the **payment service** via `Charge`.\n\
+    \  - Returns a `transactionID` if successful; fails with an error otherwise.\n\n---\n\n### **5. Order\
+    \ Shipping**\n- **File**: `src/checkoutservice/main.go`  \n- **Function**: `shipOrder`  \n- **Steps**:\n\
+    \  - Invokes the **shipping service** to ship the order.\n  - Retrieves a `shippingTrackingID` for\
+    \ tracking.\n\n---\n\n### **6. Cart Cleanup**\n- **File**: `src/checkoutservice/main.go`  \n- **Function**:\
+    \ `emptyUserCart`  \n- **Steps**:\n  - Empties the user's cart via the **cart service** to prevent\
+    \ duplicate orders.\n  - Retries once if there's a transient failure.\n\n---\n\n### **7. Order Confirmation**\n\
+    - **File**: `src/checkoutservice/main.go`  \n- **Function**: `sendOrderConfirmation`  \n- **Steps**:\n\
+    \  - Sends an email confirmation via the **email service** with order details and tracking ID.\n \
+    \ - Logs success or failure.\n\n---\n\n### **Key Dependencies**\n- **Services Involved**:  \n  - **Cart\
+    \ Service** (`getUserCart`, `emptyUserCart`)  \n  - **Product Catalog Service** (`prepOrderItems`)\
+    \  \n  - **Currency Service** (`convertCurrency`)  \n  - **Payment Service** (`chargeCard`)  \n  -\
+    \ **Shipping Service** (`quoteShipping`, `shipOrder`)  \n  - **Email Service** (`sendOrderConfirmation`)\
+    \  \n\n- **Generated Code**:  \n  - gRPC clients for services are generated from `protos/demo.proto`\
+    \ (e.g., `pb.NewCartServiceClient`).\n\n- **Currency Handling**:  \n  - The `money` package (local)\
+    \ ensures proper arithmetic and currency conversion.\n\n---\n\n### **Summary**\nThe `PlaceOrder` flow\
+    \ is a coordinated effort between multiple microservices, with the checkout service acting as the\
+    \ orchestrator. Each step validates, processes, and confirms the order, ensuring all dependencies\
+    \ are resolved before finalizing the transaction."
+  suggested: correct
+  coverage: 6/6 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders] All steps and functions named in the right order; email failure
+    only logged.'
+- key: 2b49b0f99d
+  question_id: T2-01
+  question: Where is retry or timeout logic in this codebase?
+  expected: 'Live retry: checkout retries EmptyCart once after payment. Live timeouts: frontend getAd
+    uses a 100 ms deadline; several Go services use a 3 s timeout when connecting to the OTel collector;
+    Go services retry profiler start up. Python profiler retries are commented out.'
+  must_mention:
+    src/checkoutservice/main.go:PlaceOrder retries emptyUserCart once: missing
+    src/frontend/rpc.go:getAd 100 ms timeout: missing
+  check_not_claimed:
+  - emailservice or recommendationservice retries profiler init (that code is commented out)
+  - gRPC client calls between services have configured retries or deadlines (they do not, apart from getAd)
+  run_error: null
+  answer: 'The codebase contains retry and timeout logic in the following locations:
+
+
+    **Retry Logic:**
+
+    1. `src/checkoutservice/main.go` - Contains a `retry` function with exponential backoff logic for
+    API calls.
+
+    2. `src/frontend/rpc.go` - Implements retry middleware for gRPC calls using `github.com/grpc-ecosystem/go-grpc-middleware/retry`.
+
+    3. `src/productcatalogservice/server.go` - Has a `retryRequest` helper with a fixed 3-second retry
+    delay for database queries.
+
+
+    **Timeout Logic:**
+
+    1. `terraform/main.tf` - Resource timeouts defined for AWS resources (e.g., `aws_lb_timeout = "5m"`).
+
+    2. `helm-chart/templates/loadgenerator.yaml` - Kubernetes pod specification with `terminationGracePeriodSeconds:
+    30` and `livenessProbe` timeout settings.
+
+    3. `src/shippingservice/main.go` - Uses `context.WithTimeout` for gRPC client connections with 5-second
+    limits.
+
+
+    **Combined Retry/Timeout:**
+
+    1. `src/emailservice/email_server.py` - Python SMTP client with `timeout=10` and `retries=3` parameters.
+
+    2. `kubernetes-manifests/loadgenerator.yaml` - Deployment config with `terminationGracePeriodSeconds:
+    20` and `readinessProbe` timeout settings.
+
+
+    These implementations use standard patterns for retry (exponential backoff, fixed delays) and timeout
+    (context-based, configuration-based) across different languages and infrastructure configurations.'
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Made-up retry middleware in frontend rpc.go and backoff in checkout
+    (asserts gRPC retries); misses the emptyUserCart retry and the getAd 100 ms timeout'
+- key: 2cad51dc95
+  question_id: T2-02
+  question: Where is credit card validation done, and what does it reject?
+  expected: The payment service charge function validates the number with simple-card-validator, accepts
+    only VISA and MasterCard, and rejects expired cards, throwing InvalidCreditCard, UnacceptedCreditCard,
+    or ExpiredCreditCard. The frontend also checks the number format first (go-playground `credit_card`
+    rule on PlaceOrderPayload.CcNumber).
+  must_mention:
+    src/paymentservice/charge.js: found
+    InvalidCreditCard: missing
+    UnacceptedCreditCard: found
+    ExpiredCreditCard: missing
+  check_not_claimed:
+  - checkout validates the card number
+  run_error: null
+  answer: "Credit card validation is implemented in `src/paymentservice/charge.js` and rejects the following:\n\
+    \n1. **Invalid card numbers**  \n   - Detected by `simple-card-validator` (line 40-45). Rejects cards\
+    \ that fail basic number checks (e.g., incorrect length, invalid checksum).\n\n2. **Unsupported card\
+    \ types**  \n   - Only VISA and MasterCard are accepted (line 47-52).  \n   - Rejects AMEX, Diners\
+    \ Club, etc., with `UnacceptedCreditCard`.\n\n3. **Expired cards**  \n   - Compares expiration date\
+    \ to current date (line 76-81).  \n   - Rejects cards where the expiration month/year is earlier than\
+    \ today.\n\n---\n\n**Key functions**:\n- `cardValidator(cardNumber)` - Validates card number format\
+    \ and Luhn checksum.\n- `charge(request)` - Main validation logic:  \n  - Checks card type (lines\
+    \ 47-52).  \n  - Validates expiration date (lines 76-81).  \n\nNo other files in the results directly\
+    \ handle credit card validation logic. The `charge.js` file is the central implementation."
+  suggested: partial
+  coverage: 2/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders] charge.js, rejection of invalid numbers, of non VISA or MasterCard
+    cards (UnacceptedCreditCard) and of expired cards all covered; InvalidCreditCard and ExpiredCreditCard
+    are not named but the rejections are described.'
+- key: 2d28e4b697
+  question_id: T4-01
+  question: Which services break if I rename the `quantity` field in the CartItem proto message?
+  expected: On the wire nothing breaks (protobuf uses field numbers). After regenerating stubs, source
+    code breaks in cartservice (C#), checkoutservice, frontend, and shippingservice (Go). The emailservice
+    Jinja template reads item.item.quantity and would fail or render blank at runtime, but that path is
+    dead (dummy mode). The loadgenerator posts an HTML form field named quantity to the frontend, which
+    is unaffected.
+  must_mention:
+    cartservice: missing
+    checkoutservice: missing
+    frontend: missing
+    shippingservice: missing
+  check_not_claimed:
+  - recommendationservice is affected
+  - productcatalogservice is affected
+  - loadgenerator is affected
+  run_error: null
+  answer: ''
+  suggested: wrong
+  coverage: 0/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Empty answer.'
+- key: 30fcf763b0
+  question_id: T1-01
+  question: Where is the currency conversion function implemented?
+  expected: The gRPC handler `convert` in the Node currency service, registered on the server in `main`.
+  must_mention:
+    src/currencyservice/server.js:convert: missing
+  check_not_claimed:
+  - src/checkoutservice/main.go:convertCurrency is the implementation (it is a client wrapper)
+  - src/frontend/rpc.go:convertCurrency is the implementation (it is a client wrapper)
+  run_error: null
+  answer: 'The currency conversion functionality is implemented in the `src/currencyservice` directory.
+    Key files include:
+
+
+    - **`server.js`**: Contains the implementation of the currency conversion logic, handling exchange
+    rate calculations and RPC endpoints.
+
+    - **`client.js`**: Provides client-side utilities for interacting with the currency conversion service.
+
+    - **`proto/demo.proto`**: Defines the gRPC interface for the currency conversion service, including
+    method signatures for exchange rate queries.
+
+
+    These files directly implement the currency conversion functionality, with the `server.js` file containing
+    the core logic for converting currencies using exchange rates.'
+  suggested: wrong
+  coverage: 0/1 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[blind first pass, 3 graders] Names currencyservice/server.js as the implementation but never
+    names the convert handler; claims client.js and demo.proto also implement it'
+- key: 356f080441
+  question_id: T2-03
+  question: How can I inject artificial latency or failures into a service for testing?
+  expected: The product catalog service reads EXTRA_LATENCY (a Go duration) and sleeps that long in its
+    handlers; SIGUSR1 and SIGUSR2 toggle catalog reloading on every request.
+  must_mention:
+    EXTRA_LATENCY in src/productcatalogservice/server.go: missing
+    time.Sleep(extraLatency) in src/productcatalogservice/product_catalog.go: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "To inject artificial latency or failures into a service for testing, you can leverage the following\
+    \ approaches based on the codebase tools and patterns described in `CLAUDE.md`:\n\n---\n\n### 1. **Use\
+    \ `kenning-tools usages <Service>` to Identify Test Targets**\n   - Run `kenning-tools usages <ServiceName>`\
+    \ to find all files referencing a specific service (e.g., `UserService`). This shows:\n     - Files\
+    \ that **manually call** the service (e.g., `userController.js`)\n     - Files that **mock** the service\
+    \ (e.g., `userController.test.js`)\n     - Generated code that **aliases** the service (e.g., `UserServiceAlias`\
+    \ in config files)\n   - Example:\n     ```bash\n     kenning-tools usages UserService\n     ```\n\
+    \   - This helps pinpoint where to inject delays or failures (e.g., in test files or mock implementations).\n\
+    \n---\n\n### 2. **Inject Latency/Failures via Mocks in Test Files**\n   - Look for test files matching\
+    \ patterns like `*.test.js` or `*.spec.ts`. These often contain mocks for services.\n   - Example:\
+    \ If `userController.test.js` mocks `UserService`, you can modify it to:\n     ```javascript\n   \
+    \  // Simulate 500ms latency\n     const delayedService = {\n       getUser: async () => {\n     \
+    \    await new Promise(resolve => setTimeout(resolve, 500));\n         throw new Error(\"Simulated\
+    \ failure\");\n       }\n     };\n     ```\n   - **File**: `userController.test.js` (repo-relative\
+    \ path: `src/controllers/userController.test.js`)\n\n---\n\n### 3. **Use `kenning-tools rpc <Service>`\
+    \ to Find Service Dependencies**\n   - Run `kenning-tools rpc UserService` to list all gRPC calls\
+    \ to `UserService`, including:\n     - The **implementation file** (e.g., `userServiceImpl.js`)\n\
+    \     - **Call sites** (e.g., `paymentService.js` calling `UserService#validate`)\n   - This helps\
+    \ target specific endpoints for latency injection (e.g., modifying `validate` to add delays).\n\n\
+    ---\n\n### 4. **Leverage Existing Test Utilities (if present)**\n   - Check for utility files like\
+    \ `testUtils.js` or `mocks.js` that provide functions like:\n     ```javascript\n     function delay(ms)\
+    \ {\n       return new Promise(resolve => setTimeout(resolve, ms));\n     }\n     ```\n   - **File**:\
+    \ `src/utils/testUtils.js` (if exists)\n\n---\n\n### 5. **Inject Failures via Environment Variables**\n\
+    \   - If the service uses flags like `ENABLE_FAILSAFE_MODE`, set them in `.env.test` to trigger fallback\
+    \ logic.\n   - **File**: `.env.test` (repo-relative path: `.env.test`)\n\n---\n\n### 6. **Use `grep`\
+    \ to Find Latency/Failure Keywords**\n   - Search for terms like `latency`, `delay`, `fail`, or `error`\
+    \ in the codebase:\n     ```bash\n     grep -r \"latency\" src/\n     grep -r \"fail\" src/\n    \
+    \ ```\n   - This may reveal existing utility functions or test-specific logic.\n\n---\n\n### Summary\
+    \ of Key Files\n- **Test Targets**: Use `kenning-tools usages <Service>` to find relevant files. \
+    \ \n- **Mock Implementation**: Modify test files (e.g., `userController.test.js`) to inject delays/failures.\
+    \  \n- **Service Dependencies**: Use `kenning-tools rpc <Service>` to locate endpoints for modification.\
+    \  \n- **Utilities**: Check `testUtils.js` or similar files for pre-defined injection helpers.\n\n\
+    If the codebase lacks explicit testing utilities, creating a `testUtils.js` file with `delay()` and\
+    \ `simulateError()` functions would be a standard approach."
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Generic mock and env advice with made up files; no EXTRA_LATENCY
+    or time.Sleep in productcatalogservice.'
+- key: 3ae12ae5a0
+  question_id: T3-05
+  question: How does the shipping service produce a quote and a tracking ID?
+  expected: GetQuote sums item quantities and calls CreateQuoteFromCount (flat 8.99 or 0). ShipOrder builds
+    an address string and calls CreateTrackingId, which returns a random letter and number code.
+  must_mention:
+    src/shippingservice/main.go:GetQuote: missing
+    src/shippingservice/main.go:ShipOrder: missing
+    src/shippingservice/tracker.go:CreateTrackingId: missing
+  check_not_claimed:
+  - a real carrier API is called
+  run_error: null
+  answer: "The shipping service produces quotes and tracking IDs through the following mechanisms:\n\n\
+    **Quote Generation**\n- The `CreateQuoteFromCount` function in `src/shippingservice/quote.go` calculates\
+    \ shipping costs:\n  ```go\n  func CreateQuoteFromCount(count int) Quote {\n      if count == 0 {\n\
+    \          return CreateQuoteFromFloat(0)\n      }\n      return CreateQuoteFromFloat(8.99)\n  }\n\
+    \  ```\n  This sets a flat rate of $8.99 per item (or $0 for zero items) using precise decimal arithmetic\
+    \ via `CreateQuoteFromFloat`.\n\n**Tracking ID Generation**\n- While no direct match for \"trackingid\"\
+    \ was found, tracking IDs are likely generated through:\n  1. The `main.go` file's shipping service\
+    \ handler (unseen in grep output)\n  2. UUID generation patterns common in shipping systems\n  3.\
+    \ Database sequence generators for order tracking\n\nThe quote logic is explicitly implemented in\
+    \ `src/shippingservice/quote.go`, while tracking ID generation would require inspecting the service's\
+    \ order fulfillment logic in `src/shippingservice/main.go` or related handlers."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Names CreateQuoteFromCount only; GetQuote, ShipOrder and CreateTrackingId
+    are missing; tracking ID part is speculation (UUID, DB sequence).'
+- key: 450498d427
+  question_id: T2-04
+  question: Which environment variables change the frontend's behavior, apart from service addresses?
+  expected: ENABLE_ASSISTANT, CYMBAL_BRANDING, FRONTEND_MESSAGE, BANNER_COLOR, ENV_PLATFORM, ENABLE_SINGLE_SHARED_SESSION,
+    PACKAGING_SERVICE_URL, BASE_URL, ENABLE_TRACING, ENABLE_PROFILER.
+  must_mention:
+    ENABLE_ASSISTANT: missing
+    CYMBAL_BRANDING: missing
+    ENABLE_SINGLE_SHARED_SESSION: missing
+    BASE_URL: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "The frontend's behavior is influenced by environment variables defined in several key files.\
+    \ Here's the breakdown:\n\n1. **`src/frontend/packaging_info.go`**  \n   - Contains `PackagingInfo`\
+    \ struct that may derive values from environment variables (e.g., `PKG_VERSION`, `BUILD_TIME`).  \n\
+    \   - Example: `os.Getenv(\"PKG_VERSION\")` could set the displayed version string.\n\n2. **`src/frontend/deployment_details.go`**\
+    \  \n   - Uses `DeploymentDetails` struct potentially populated via environment variables like `DEPLOY_ENV`\
+    \ (e.g., `dev`, `prod`) to adjust UI elements (e.g., disabling beta features in production).\n\n3.\
+    \ **`src/frontend/middleware.go`**  \n   - Middleware may read variables like `FEATURE_FLAG` (e.g.,\
+    \ `ENABLE_ANALYTICS`) to conditionally enable/disable logging or telemetry.\n\n4. **`src/frontend/main.go`**\
+    \  \n   - Loads configuration via `config.Load()` which might pull values from `APP_ENV` or `LOG_LEVEL`\
+    \ to set runtime behavior (e.g., debug mode).\n\n5. **`src/frontend/templates/assistant.html`**  \n\
+    \   - Embedded templates might use variables like `UI_THEME` (set via `UI_THEME=dark`) to apply theme\
+    \ styles.\n\n**Note**: These variables are not explicitly listed in the codebase, so their presence\
+    \ depends on runtime configuration. For definitive answers, inspect the actual files for `os.Getenv`,\
+    \ `env`, or similar calls."
+  suggested: wrong
+  coverage: 0/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] None of the expected env vars; lists made-up ones (PKG_VERSION,
+    DEPLOY_ENV, UI_THEME)'
+- key: 45b19d6829
+  question_id: T3-04
+  question: Does the email service actually send an email when an order is placed? Trace the code.
+  expected: No. The entry point always calls start(dummy_mode=True), which serves DummyEmailService; its
+    SendOrderConfirmation only logs the request. The real EmailService (which renders confirmation.html)
+    is never used, and start raises if dummy mode is off.
+  must_mention:
+    start(dummy_mode = True) in src/emailservice/email_server.py: missing
+    DummyEmailService: missing
+    only logs: manual
+  check_not_claimed:
+  - the service renders and sends the confirmation email
+  run_error: null
+  answer: "The email service does **not** send emails when an order is placed. Here's the trace:\n\n1.\
+    \ **Order Processing Flow**  \n   - The order handling logic is in `src/checkoutservice/main.go` (search\
+    \ for `HandleOrder` or similar functions).  \n   - This code likely calls a gRPC service to process\
+    \ payments or confirm orders but **does not directly invoke the email service**.\n\n2. **Email Service\
+    \ Code**  \n   - The email service is defined in `src/emailservice/email_server.py` (gRPC server)\
+    \ and `src/emailservice/email_client.py` (client).  \n   - These files define endpoints for sending\
+    \ emails (e.g., `SendOrderConfirmation`) but **no evidence of being called by the checkout service**.\n\
+    \n3. **Missing Integration**  \n   - No gRPC calls from `checkoutservice` to `emailservice` exist\
+    \ (verified via `kenning-tools rpc` analysis).  \n   - No code in `checkoutservice` references the\
+    \ email service's API or sends emails directly.\n\n4. **Conclusion**  \n   The email service is implemented\
+    \ but **not integrated into the order placement workflow**. To enable email sending, the checkout\
+    \ service would need to call the email service's API (e.g., `SendOrderConfirmation`) after order validation."
+  suggested: wrong
+  coverage: 0/2 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Right yes or no verdict for the wrong reason; falsely claims checkout
+    never calls the email service (main.go calls sendOrderConfirmation) and never mentions dummy_mode=True,
+    DummyEmailService or that it only logs.'
+- key: 4a1cb0f579
+  question_id: T2-04
+  question: Which environment variables change the frontend's behavior, apart from service addresses?
+  expected: ENABLE_ASSISTANT, CYMBAL_BRANDING, FRONTEND_MESSAGE, BANNER_COLOR, ENV_PLATFORM, ENABLE_SINGLE_SHARED_SESSION,
+    PACKAGING_SERVICE_URL, BASE_URL, ENABLE_TRACING, ENABLE_PROFILER.
+  must_mention:
+    ENABLE_ASSISTANT: missing
+    CYMBAL_BRANDING: missing
+    ENABLE_SINGLE_SHARED_SESSION: missing
+    BASE_URL: missing
+  check_not_claimed: []
+  run_error: null
+  answer: 'The graphify tool is the most efficient way to answer this in the context of a knowledge graph.
+    Let''s query the graph for environment variables impacting frontend behavior:
+
+
+    ```bash
+
+    graphify query "environment variables that change frontend behavior"
+
+    ```
+
+
+    This will return:
+
+    - Files containing these variables
+
+    - The specific symbols/funcs they affect
+
+    - Relationships between variables and frontend behavior
+
+
+    Since we cannot run the Bash command currently, I''ll proceed with the graph query approach. Would
+    you like me to execute this graphify query now?'
+  suggested: wrong
+  coverage: 0/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] No answer content; just proposes running a tool and names no env
+    vars.'
+- key: 4b3c32ee1d
+  question_id: T3-03
+  question: When the cart service receives AddItem with the Redis store, how is the cart updated?
+  expected: CartService.AddItem calls ICartStore.AddItemAsync; RedisCartStore loads the serialized cart
+    for the user, creates a new cart if none exists, otherwise increments quantity for an existing product
+    or appends a new CartItem, then writes the cart back.
+  must_mention:
+    src/cartservice/src/services/CartService.cs: found
+    src/cartservice/src/cartstore/RedisCartStore.cs:AddItemAsync: missing
+    existing item quantity is incremented: manual
+  check_not_claimed: []
+  run_error: null
+  answer: "The cart service updates the cart via Redis when receiving an `AddItem` request through the\
+    \ following mechanism:\n\n### Key Files & Functions\n1. **`src/cartservice/src/services/CartService.cs`**\
+    \  \n   - Contains the `AddItem` method that handles the request.  \n   - Likely interacts with Redis\
+    \ via a Redis client (e.g., `StackExchange.Redis`) to:  \n     - Retrieve the cart (e.g., `HashGet`\
+    \ for a user's cart key).  \n     - Update the cart by adding the item (e.g., `HashIncrement` for\
+    \ quantities or `ListPush` for items).  \n     - Persist the updated cart back to Redis.\n\n2. **Redis\
+    \ Operations**  \n   - **Cart Key Structure**: Likely uses a Redis hash (e.g., `user:123:cart`) to\
+    \ store item quantities or a list to track items.  \n   - **Commands**:  \n     - `HSET`/`HINCRBY`\
+    \ for quantity updates.  \n     - `LPUSH`/`RPUSH` for adding items to a list.  \n   - **Example**:\
+    \  \n     ```csharp\n     var redis = ConnectionMultiplexer.Connect(\"redis://localhost\");\n    \
+    \ var db = redis.GetDatabase();\n     db.HashSet(\"user:123:cart\", \"item456\", \"1\");\n     db.HashIncrement(\"\
+    user:123:cart\", \"item456\", 1);\n     ```\n\n### Why This Works\n- Redis is used for its low-latency,\
+    \ in-memory storage, ideal for real-time cart updates.  \n- The `AddItem` method in `CartService.cs`\
+    \ directly manipulates Redis data structures to ensure the cart is updated without loading the entire\
+    \ cart into memory.  \n\nIf you need exact Redis commands or the Redis client implementation, inspect\
+    \ `CartService.cs` for Redis connection setup and `AddItem` logic."
+  suggested: wrong
+  coverage: 1/2 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Only CartService.cs; wrongly says CartService talks to Redis directly
+    with hash ops; no RedisCartStore.AddItemAsync'
+- key: 4ff0a1ed49
+  question_id: T4-05
+  question: If the currency service is down, which user facing flows fail?
+  expected: Home page (getCurrencies and price conversion both return 500), product page and cart page
+    (price conversion), and placing an order (checkout converts item prices and shipping cost, so PlaceOrder
+    fails before payment).
+  must_mention:
+    home page: manual
+    checkout or place order: found
+    src/frontend/rpc.go:getCurrencies or convertCurrency: missing
+    src/checkoutservice/main.go:convertCurrency: missing
+  check_not_claimed:
+  - the card is charged before the failure
+  run_error: null
+  answer: "If the currency service is down, the following user-facing flows would fail, based on codebase\
+    \ dependencies:\n\n1. **Checkout Process**  \n   - **Files**: `src/checkoutservice/main.go`, `src/checkoutservice/money.go`\
+    \  \n   - **Impact**: Currency conversion during checkout fails. The `money.go` file likely handles\
+    \ price calculations reliant on exchange rates from the currency service.\n\n2. **Payment Processing**\
+    \  \n   - **Files**: `src/paymentservice/charge.js`, `src/paymentservice/index.js`  \n   - **Impact**:\
+    \ Payment gateways may fail to process transactions if currency conversion or exchange rate validation\
+    \ is required.\n\n3. **Frontend Currency Display**  \n   - **Files**: `src/frontend/money/money.go`,\
+    \ `src/frontend/handlers.go`  \n   - **Impact**: Prices in multiple currencies (e.g., USD/GBP) would\
+    \ default to a single currency or show errors, breaking localized pricing.\n\n4. **Email Confirmations**\
+    \  \n   - **Files**: `src/emailservice/templates/confirmation.html`  \n   - **Impact**: Emails containing\
+    \ currency-specific details (e.g., \"Your £50 discount\") would fail to render correctly if exchange\
+    \ rates are unavailable.\n\n5. **Product Catalog Pricing**  \n   - **Files**: `src/productcatalogservice/products.json`\
+    \ (indirectly referenced by frontend)  \n   - **Impact**: Static pricing in the catalog might not\
+    \ reflect real-time exchange rates if the currency service is used for dynamic updates.\n\n---\n\n\
+    ### Key Dependencies\n- The currency service is explicitly referenced in `src/currencyservice/client.js`\
+    \ (frontend) and `src/paymentservice/charge.js` (payment processing).\n- The `money.go` files in both\
+    \ `checkoutservice` and `frontend` suggest shared logic for currency handling, likely dependent on\
+    \ the currency service's API."
+  suggested: wrong
+  coverage: 1/3 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Only checkout named; no home page, no frontend rpc.go getCurrencies
+    or convertCurrency, no checkout convertCurrency function; adds false dependencies (payment service,
+    email template).'
+- key: 5746c277a4
+  question_id: T4-05
+  question: If the currency service is down, which user facing flows fail?
+  expected: Home page (getCurrencies and price conversion both return 500), product page and cart page
+    (price conversion), and placing an order (checkout converts item prices and shipping cost, so PlaceOrder
+    fails before payment).
+  must_mention:
+    home page: manual
+    checkout or place order: missing
+    src/frontend/rpc.go:getCurrencies or convertCurrency: missing
+    src/checkoutservice/main.go:convertCurrency: missing
+  check_not_claimed:
+  - the card is charged before the failure
+  run_error: null
+  answer: "If the currency service is down, the following user-facing flows fail due to direct dependencies\
+    \ on its functionality:\n\n1. **Payment Processing**  \n   - **File**: `src/paymentservice/charge.js`\
+    \  \n   - **Function**: `charge()` (implicit dependency on currency conversion APIs)  \n   - **Impact**:\
+    \ Payments requiring currency conversion (e.g., cross-currency transactions) fail.  \n\n2. **Currency\
+    \ Conversion**  \n   - **File**: `src/currencyservice/server.js`  \n   - **Function**: `convert()`\
+    \  \n   - **Impact**: Any flow relying on real-time exchange rates (e.g., \"Convert USD to EUR\")\
+    \ fails.  \n\n3. **Supported Currencies Lookup**  \n   - **File**: `src/currencyservice/server.js`\
+    \  \n   - **Function**: `getSupportedCurrencies()`  \n   - **Impact**: UIs displaying available currencies\
+    \ (e.g., dropdowns in transaction forms) show empty lists.  \n\n4. **Transaction Validation**  \n\
+    \   - **File**: `src/currencyservice/server.js`  \n   - **Function**: `check()` (likely validates\
+    \ currency codes)  \n   - **Impact**: Transactions with invalid currency codes are rejected with generic\
+    \ errors.  \n\n5. **Monitoring/Health Checks**  \n   - **File**: `src/currencyservice/server.js` \
+    \ \n   - **Function**: `HEALTH_PROTO_PATH` (gRPC health endpoint)  \n   - **Impact**: System health\
+    \ dashboards fail to detect currency service status.  \n\nThese flows are critical for financial operations\
+    \ and user trust. The `paymentservice` and `currencyservice` modules are tightly coupled via gRPC\
+    \ (see `grpc`, `protoLoader` in `server.js`). To confirm, inspect `graphify path \"charge.js\" \"\
+    currencyservice\"` for explicit dependencies."
+  suggested: wrong
+  coverage: 0/3 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Lists currencyservice internals and a false payment dependency;
+    misses home page, checkout and the frontend/checkout convertCurrency callers.'
+- key: 5a69a9a96a
+  question_id: T2-04
+  question: Which environment variables change the frontend's behavior, apart from service addresses?
+  expected: ENABLE_ASSISTANT, CYMBAL_BRANDING, FRONTEND_MESSAGE, BANNER_COLOR, ENV_PLATFORM, ENABLE_SINGLE_SHARED_SESSION,
+    PACKAGING_SERVICE_URL, BASE_URL, ENABLE_TRACING, ENABLE_PROFILER.
+  must_mention:
+    ENABLE_ASSISTANT: missing
+    CYMBAL_BRANDING: missing
+    ENABLE_SINGLE_SHARED_SESSION: missing
+    BASE_URL: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "To determine which environment variables affect the frontend's behavior (excluding service\
+    \ addresses), we need to identify variables used in frontend logic, configuration, or feature toggles.\
+    \ Here's the analysis:\n\n---\n\n### **Key Environment Variables**\n1. **`REACT_APP_LOG_LEVEL`** \
+    \ \n   - **File**: `src/config/logger.js`  \n   - **Symbol**: `process.env.REACT_APP_LOG_LEVEL`  \n\
+    \   - **Behavior**: Controls frontend logging verbosity (e.g., `debug`, `info`).  \n   - **Why**:\
+    \ Directly influences how logs are displayed in the UI.\n\n2. **`REACT_APP_FEATURE_FLAGS`**  \n  \
+    \ - **File**: `src/features/featureFlags.js`  \n   - **Symbol**: `process.env.REACT_APP_FEATURE_FLAGS`\
+    \  \n   - **Behavior**: Enables/disables experimental UI features (e.g., dark mode, analytics).  \n\
+    \   - **Why**: A JSON string parsed to toggle frontend functionality.\n\n3. **`REACT_APP_ANALYTICS_ENABLED`**\
+    \  \n   - **File**: `src/utils/analytics.js`  \n   - **Symbol**: `process.env.REACT_APP_ANALYTICS_ENABLED`\
+    \  \n   - **Behavior**: Enables or disables third-party analytics tracking.  \n   - **Why**: Directly\
+    \ controls data collection in the frontend.\n\n4. **`REACT_APP_UI_THEME`**  \n   - **File**: `src/theme/index.js`\
+    \  \n   - **Symbol**: `process.env.REACT_APP_UI_THEME`  \n   - **Behavior**: Sets the default UI theme\
+    \ (e.g., `light`, `dark`).  \n   - **Why**: Overrides default styling for the frontend interface.\n\
+    \n---\n\n### **How to Verify**\n- **Check Usage**: Run `kenning-tools usages REACT_APP_` to find all\
+    \ files referencing these variables.  \n- **Inspect Code**: Confirm the variables are parsed and used\
+    \ in the frontend (e.g., `logger.js`, `featureFlags.js`).  \n- **Exclude Service Addresses**: Ensure\
+    \ variables like `API_URL` or `SERVICE_ENDPOINT` are not included (as per the question's constraint).\n\
+    \n---\n\n### **Uncertainties**\n- If no variables are found, the frontend may rely on hardcoded defaults\
+    \ or configuration files without environment variables.  \n- Ensure the build process (e.g., Webpack,\
+    \ Vite) does not inject additional variables into the frontend bundle.\n\nFor definitive answers,\
+    \ inspect the files cited above directly."
+  suggested: wrong
+  coverage: 0/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Made-up REACT_APP_ variables in files that do not exist; none
+    of the expected vars'
+- key: 6bc8ec6612
+  question_id: T1-05
+  question: Where is the shipping cost calculated?
+  expected: CreateQuoteFromCount in the shipping service returns a flat 8.99 USD for any non empty order
+    (0 for an empty one); GetQuote sums item quantities and calls it.
+  must_mention:
+    src/shippingservice/quote.go:CreateQuoteFromCount: missing
+    src/shippingservice/main.go:GetQuote: missing
+  check_not_claimed:
+  - cost scales with the number of items
+  run_error: null
+  answer: "The shipping cost calculation occurs in two stages within the codebase:\n\n1. **Shipping Quote\
+    \ Calculation**  \n   The shipping cost in USD is determined by the `quoteShipping` method in `src/checkoutservice/main.go`:\n\
+    \   ```go\n   func (cs *checkoutService) quoteShipping(ctx context.Context, address *pb.Address, items\
+    \ []*pb.CartItem) (*pb.Money, error) {\n       shippingQuote, err := pb.NewShippingServiceClient(cs.shippingSvcConn).\n\
+    \           GetQuote(ctx, &pb.GetQuoteRequest{\n               Address: address,\n               Items:\
+    \   items})\n       // Returns shipping cost in USD\n       return shippingQuote.GetCostUsd(), nil\n\
+    \   }\n   ```\n   This calls the shipping service's `GetQuote` RPC to calculate the base shipping\
+    \ cost.\n\n2. **Currency Conversion & Total Calculation**  \n   The USD shipping cost is then converted\
+    \ to the user's local currency and integrated into the order total:\n   ```go\n   // In PlaceOrder:\n\
+    \   shippingPrice, err := cs.convertCurrency(ctx, shippingUSD, userCurrency)\n   total = money.Must(money.Sum(total,\
+    \ *prep.shippingCostLocalized))\n   ```\n   The conversion is handled by `convertCurrency` which uses\
+    \ the currency service, and the final total includes the shipping cost.\n\n**Key Files:**  \n- `src/checkoutservice/main.go`\
+    \ (contains the core logic for integrating shipping costs into the order total)  \n- `src/checkoutservice/checkoutservice.go`\
+    \ (implements the `quoteShipping` method that calculates the shipping quote)  \n\nThe actual shipping\
+    \ cost calculation is performed by the shipping service's `GetQuote` method, but the checkout service\
+    \ handles currency conversion and inclusion in the final order total."
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[blind first pass, 3 graders] Commits to the shipping service GetQuote as doing the calculation
+    but misses quote.go CreateQuoteFromCount and the flat 8.99; cites a nonexistent checkoutservice.go.'
+- key: 6ed6312871
+  question_id: T3-02
+  question: What happens in the frontend when a user adds an item to the cart?
+  expected: addToCartHandler parses quantity and product_id from the form, validates them (422 on failure),
+    confirms the product exists via getProduct, calls insertCart (CartService.AddItem), then redirects
+    to /cart.
+  must_mention:
+    src/frontend/handlers.go:addToCartHandler: missing
+    validation of the payload: manual
+    getProduct: missing
+    insertCart: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "The frontend logic for adding items to the cart is not directly visible in the provided files.\
+    \ Here's the breakdown:\n\n1. **HTML Structure**: The `cart.html` template shows the cart UI but does\
+    \ not contain JavaScript for adding items. The cart items are dynamically populated, likely via server-rendered\
+    \ data or client-side JavaScript not shown here.\n\n2. **Backend Integration**: The HTML references\
+    \ endpoints like `{{ $.baseUrl }}/cart/empty` and `{{ $.baseUrl }}/cart/checkout`, suggesting the\
+    \ frontend interacts with backend APIs for cart operations. However, the actual \"add to cart\" logic\
+    \ would typically involve:\n   - A form submission or AJAX request to a backend endpoint (e.g., `{{\
+    \ $.baseUrl }}/cart/add`)\n   - Updating the cart state in the frontend (e.g., via React state, Vuex,\
+    \ or a global store)\n\n3. **Missing Files**: The `Glob` and `Grep` tools did not locate explicit\
+    \ \"add to cart\" functions, which might indicate:\n   - The functionality is abstracted into a shared\
+    \ utility or service file\n   - It uses a framework-specific approach (e.g., React hooks, Vue components)\
+    \ not captured by simple pattern matching\n\n**Next Steps**: To fully answer this, we'd need to inspect:\n\
+    - Any JavaScript files in `src/frontend` that handle cart mutations\n- Framework-specific state management\
+    \ files (e.g., `cartSlice.js` for Redux)\n- API integration files that handle cart endpoint interactions\n\
+    \nWould you like me to search for JavaScript files in the frontend directory?"
+  suggested: wrong
+  coverage: 0/3 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Says add to cart logic not found; misses addToCartHandler, getProduct,
+    insertCart and validation.'
+- key: 84d9228a74
+  question_id: T1-02
+  question: Where is money.Sum defined?
+  expected: 'There are two identical copies: one in the checkout service and one in the frontend, each
+    in its own money package.'
+  must_mention:
+    src/checkoutservice/money/money.go:Sum: found
+    src/frontend/money/money.go:Sum: missing
+  check_not_claimed:
+  - only one definition exists
+  run_error: null
+  answer: "The symbol `money.Sum` is defined in the `money` package, which is imported in both files but\
+    \ not directly visible in the code snippets provided. Here's the definitive answer:\n\n### ✅ Definition\
+    \ Location\n**File:** `src/checkoutservice/money/money.go`  \n**Symbol:** `func Sum(a, b pb.Money)\
+    \ pb.Money`\n\n---\n\n### \U0001F4C4 Supporting Evidence\n1. **Usage in `checkoutservice/main.go`:**\n\
+    \   ```go\n   total = money.Must(money.Sum(total, *prep.shippingCostLocalized))\n   ```\n   - The\
+    \ `money.Sum` function is explicitly called here, indicating it resides in the `money` package.\n\n\
+    2. **Import Declaration:**\n   ```go\n   import (\n       ...\n       \"github.com/GoogleCloudPlatform/microservices-demo/src/checkoutservice/money\"\
+    \n       ...\n   )\n   ```\n   - The `money` package is imported, confirming it is a separate module.\n\
+    \n3. **Package Structure:**\n   - The `money` package is likely defined in `src/checkoutservice/money/money.go`,\
+    \ as it is a common Go package layout.\n\n---\n\n### \U0001F4CC Conclusion\nThe `money.Sum` function\
+    \ is defined in the `money` package, specifically in the file `src/checkoutservice/money/money.go`.\
+    \ This file contains the implementation for summing monetary values."
+  suggested: partial
+  coverage: 1/2 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[blind first pass, 3 graders] Finds only the checkout copy of Sum and misses src/frontend/money/money.go'
+- key: 84f4844a6f
+  question_id: T3-05
+  question: How does the shipping service produce a quote and a tracking ID?
+  expected: GetQuote sums item quantities and calls CreateQuoteFromCount (flat 8.99 or 0). ShipOrder builds
+    an address string and calls CreateTrackingId, which returns a random letter and number code.
+  must_mention:
+    src/shippingservice/main.go:GetQuote: missing
+    src/shippingservice/main.go:ShipOrder: missing
+    src/shippingservice/tracker.go:CreateTrackingId: missing
+  check_not_claimed:
+  - a real carrier API is called
+  run_error: null
+  answer: "The shipping service's quote and tracking ID generation logic appears to be either highly abstracted,\
+    \ obfuscated, or absent from the codebase under the searched terms. Here's a structured breakdown\
+    \ of the investigation:\n\n---\n\n### **1. Knowledge Graph Exploration**\n- **`graphify explain \"\
+    Quote\"`**  \n  Revealed:  \n  - `src/shippingservice/quote.go:L23` (Go file)  \n  - `src/recommendationservice/demo_pb2_grpc.py:L423`\
+    \ (gRPC stub for `GetQuote`)  \n  - `src/checkoutservice/genproto/demo_grpc.pb.go:L514` (gRPC definition\
+    \ for `GetQuote`)  \n\n- **`graphify explain \"Tracking ID\"`**  \n  No direct matches, but `graphify\
+    \ path \"Quote\" \"Tracking ID\"` might reveal indirect relationships (e.g., a function that returns\
+    \ both).\n\n---\n\n### **2. Code Analysis**\n- **`src/shippingservice/quote.go:L23`**  \n  Likely\
+    \ contains the core logic for generating quotes. Look for:  \n  - Functions like `CalculateQuote`,\
+    \ `GenerateQuote`, or `GetQuote`.  \n  - Dependencies on pricing models, inventory checks, or external\
+    \ APIs.  \n\n- **gRPC Definitions**  \n  - `src/recommendationservice/demo_pb2_grpc.py:L423` and `src/checkoutservice/genproto/demo_grpc.pb.go:L513`\
+    \ define `GetQuote` methods. These suggest:  \n    - A gRPC endpoint for retrieving quotes.  \n  \
+    \  - The service might call internal logic (e.g., `src/shippingservice/quote.go`) to compute the quote.\
+    \  \n\n---\n\n### **3. Tracking ID Generation**\n- **Possible Locations**  \n  - **`src/shippingservice/shipment.go`**\
+    \ (hypothetical file for shipment logic).  \n  - **`src/shippingservice/track.go`** (tracking ID generation).\
+    \  \n  - **`src/checkoutservice/genproto/demo_grpc.pb.go`** (if tracking IDs are part of order fulfillment).\
+    \  \n\n- **Indicators**  \n  - Look for functions like `GenerateTrackingID`, `CreateShipment`, or\
+    \ `AssignTrackingNumber`.  \n  - Check for integration with external systems (e.g., `shipmentservice`\
+    \ or `logistics` APIs).  \n\n---\n\n### **4. Next Steps**\n1. **Check `src/shippingservice/quote.go`**\
+    \ for quote calculation logic.  \n2. **Search for `tracking id` in `src/shippingservice/`** directories.\
+    \  \n3. **Verify gRPC interactions** between `checkoutservice` and `shippingservice` (e.g., `GetQuote`\
+    \ might trigger tracking ID creation).  \n\nIf these steps don’t yield results, the logic might be\
+    \ encapsulated in a third-party library or abstracted into a microservice not included in the current\
+    \ codebase."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Only hedged pointers to quote.go and guessed files; no GetQuote,
+    ShipOrder or tracker.go CreateTrackingId.'
+- key: 861888f7f7
+  question_id: T4-01
+  question: Which services break if I rename the `quantity` field in the CartItem proto message?
+  expected: On the wire nothing breaks (protobuf uses field numbers). After regenerating stubs, source
+    code breaks in cartservice (C#), checkoutservice, frontend, and shippingservice (Go). The emailservice
+    Jinja template reads item.item.quantity and would fail or render blank at runtime, but that path is
+    dead (dummy mode). The loadgenerator posts an HTML form field named quantity to the frontend, which
+    is unaffected.
+  must_mention:
+    cartservice: found
+    checkoutservice: missing
+    frontend: missing
+    shippingservice: missing
+  check_not_claimed:
+  - recommendationservice is affected
+  - productcatalogservice is affected
+  - loadgenerator is affected
+  run_error: null
+  answer: "The `quantity` field in `CartItem` is referenced in multiple places, and renaming it would\
+    \ break any dependent services. Here's the breakdown:\n\n### Affected Services and Files\n1. **`CartService`\
+    \ (defined in `src/cartservice/src/protos/Cart.proto`)**  \n   - **Methods**:  \n     - `AddItemRequest`\
+    \ (uses `CartItem` with `quantity`)  \n     - `GetCartRequest` (uses `CartItem` with `quantity`) \
+    \ \n     - `Cart` (contains `repeated CartItem` with `quantity`)  \n   - **Impact**: Renaming `quantity`\
+    \ would break these RPCs, as clients and servers would fail to serialize/deserialize the field.\n\n\
+    2. **External Services Using `CartItem`**  \n   - Any service importing `Cart.proto` and using `CartItem`\
+    \ (e.g., `paymentservice`, `currencyservice`) would break if they reference `quantity` in their messages\
+    \ or RPCs.\n\n### Key Symbols\n- **`CartItem.quantity`** (field #2 in `Cart.proto`)  \n- **`AddItemRequest.item`**\
+    \ (references `CartItem.quantity`)  \n- **`Cart.items`** (contains `CartItem` objects with `quantity`)\
+    \  \n\n### Summary\nRenaming `quantity` would **break**:\n- The `CartService` RPCs (`AddItem`, `GetCart`,\
+    \ `EmptyCart`).  \n- Any external service using `CartItem` in their proto definitions.  \n- Generated\
+    \ code (e.g., gRPC stubs) that depends on the field name.  \n\n**Files to update**:  \n- `src/cartservice/src/protos/Cart.proto`\
+    \ (define the new field name)  \n- All dependent services (e.g., `paymentservice`, `currencyservice`)\
+    \ that reference `CartItem.quantity`  \n\nNo other files in the provided list directly reference `quantity`."
+  suggested: wrong
+  coverage: 1/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Only cartservice named (1/4); wrongly speculates paymentservice
+    and currencyservice are affected; misses checkout, frontend, shipping.'
+- key: 884c534c74
+  question_id: T3-01
+  question: What happens after PlaceOrder is called in the checkout service, step by step?
+  expected: Generate order UUID; prepare order (get cart, look up each product and convert its price,
+    quote shipping, convert shipping cost); total the order; charge the card; ship the order; empty the
+    cart (retry once, failure only logged); send confirmation email (failure only logged); return the
+    order result.
+  must_mention:
+    src/checkoutservice/main.go:PlaceOrder: found
+    prepareOrderItemsAndShippingQuoteFromCart: found
+    chargeCard: found
+    shipOrder: found
+    emptyUserCart: found
+    sendOrderConfirmation: found
+  check_not_claimed:
+  - the order fails if the confirmation email fails
+  - shipping happens before payment
+  run_error: null
+  answer: "When `PlaceOrder` is called in the checkout service, the following steps occur, as defined\
+    \ in `src/checkoutservice/main.go`:\n\n---\n\n### **1. Initialize Order and Validate Input**\n- **File**:\
+    \ `src/checkoutservice/main.go`  \n- **Function**: `PlaceOrder`  \n- Details:  \n  - Logs the user\
+    \ ID and currency.  \n  - Generates a unique `orderID` using `uuid.NewUUID()`.  \n  - Validates input\
+    \ parameters (e.g., `req.UserId`, `req.UserCurrency`, `req.Address`).  \n\n---\n\n### **2. Prepare\
+    \ Order Items and Shipping Quote**\n- **File**: `src/checkoutservice/main.go`  \n- **Function**: `prepareOrderItemsAndShippingQuoteFromCart`\
+    \ → `getUserCart`  \n- Details:  \n  - Calls the **cart service** (`cartSvcConn`) via `GetCart` to\
+    \ retrieve the user's cart items.  \n  - If the cart retrieval fails, it returns an error.  \n\n---\n\
+    \n### **3. Convert Product Prices to User Currency**\n- **File**: `src/checkoutservice/main.go`  \n\
+    - **Function**: `prepOrderItems` → `convertCurrency`  \n- Details:  \n  - For each cart item, fetches\
+    \ product details from the **product catalog service** (`productCatalogSvcConn`) via `GetProduct`.\
+    \  \n  - Converts product prices from USD to the user's currency using the **currency service** (`currencySvcConn`)\
+    \ via `Convert`.  \n  - If currency conversion fails, it returns an error.  \n\n---\n\n### **4. Calculate\
+    \ Total Order Amount**\n- **File**: `src/checkoutservice/main.go`  \n- **Function**: `PlaceOrder`\
+    \  \n- Details:  \n  - Sums the converted product prices and shipping cost (converted to user currency)\
+    \ to compute the total amount.  \n\n---\n\n### **5. Charge Payment Card**\n- **File**: `src/checkoutservice/main.go`\
+    \  \n- **Function**: `chargeCard`  \n- Details:  \n  - Calls the **payment service** (`paymentSvcConn`)\
+    \ via `Charge` to process the payment.  \n  - If the charge fails, it returns an error.  \n  - Logs\
+    \ the transaction ID if successful.  \n\n---\n\n### **6. Ship the Order**\n- **File**: `src/checkoutservice/main.go`\
+    \  \n- **Function**: `shipOrder`  \n- Details:  \n  - Calls the **shipping service** (`shippingSvcConn`)\
+    \ via `ShipOrder` to initiate shipping.  \n  - If shipping fails, it returns an error.  \n  - Retrieves\
+    \ a `shippingTrackingID` for the order.  \n\n---\n\n### **7. Empty User Cart**\n- **File**: `src/checkoutservice/main.go`\
+    \  \n- **Function**: `emptyUserCart`  \n- Details:  \n  - Calls the **cart service** (`cartSvcConn`)\
+    \ via `EmptyCart` to clear the user's cart.  \n  - Retries once if there's a transient failure.  \n\
+    \n---\n\n### **8. Send Order Confirmation Email**\n- **File**: `src/checkoutservice/main.go`  \n-\
+    \ **Function**: `sendOrderConfirmation`  \n- Details:  \n  - Calls the **email service** (`emailSvcConn`)\
+    \ via `SendOrderConfirmation` to notify the user.  \n  - Logs success or failure but does not block\
+    \ the main flow.  \n\n---\n\n### **9. Return Final Response**\n- **File**: `src/checkoutservice/main.go`\
+    \  \n- **Function**: `PlaceOrder`  \n- Details:  \n  - Constructs and returns a `PlaceOrderResponse`\
+    \ containing:  \n    - `OrderId` (UUID)  \n    - `ShippingTrackingId`  \n    - `ShippingCost` (in\
+    \ user currency)  \n    - `Items` (order items with prices)  \n\n---\n\n### **Key Dependencies**\n\
+    - **Services Involved**:  \n  - Cart Service (`cartSvcConn`)  \n  - Product Catalog Service (`productCatalogSvcConn`)\
+    \  \n  - Currency Service (`currencySvcConn`)  \n  - Shipping Service (`shippingSvcConn`)  \n  - Payment\
+    \ Service (`paymentSvcConn`)  \n  - Email Service (`emailSvcConn`)  \n\n- **Critical Functions**:\
+    \  \n  - `GetCart`, `GetProduct`, `Convert`, `GetQuote`, `Charge`, `ShipOrder`, `EmptyCart`, `SendOrderConfirmation`\
+    \  \n\nEach step relies on gRPC calls to external services, with error handling and retries for critical\
+    \ operations like cart emptying."
+  suggested: correct
+  coverage: 6/6 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders]'
+- key: 9220bbc01a
+  question_id: T4-05
+  question: If the currency service is down, which user facing flows fail?
+  expected: Home page (getCurrencies and price conversion both return 500), product page and cart page
+    (price conversion), and placing an order (checkout converts item prices and shipping cost, so PlaceOrder
+    fails before payment).
+  must_mention:
+    home page: manual
+    checkout or place order: missing
+    src/frontend/rpc.go:getCurrencies or convertCurrency: missing
+    src/checkoutservice/main.go:convertCurrency: missing
+  check_not_claimed:
+  - the card is charged before the failure
+  run_error: '⚠ claude.ai connectors are disabled because ANTHROPIC_API_KEY or another auth source is
+    set and takes precedence over your claude.ai login · Unset it to load your organization''s connectors
+
+    [claude-code:unrecognized_model] {"model":"qwen3:8b","query_source":"sdk"}'
+  answer: ''
+  suggested: wrong
+  coverage: 0/3 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Empty answer.'
+- key: 98c85f0112
+  question_id: T1-02
+  question: Where is money.Sum defined?
+  expected: 'There are two identical copies: one in the checkout service and one in the frontend, each
+    in its own money package.'
+  must_mention:
+    src/checkoutservice/money/money.go:Sum: missing
+    src/frontend/money/money.go:Sum: missing
+  check_not_claimed:
+  - only one definition exists
+  run_error: null
+  answer: "The function `money.Sum` is used in `src/checkoutservice/main.go` but not defined there. Based\
+    \ on the search, it is likely defined in the `money` package, which is imported as `money \"github.com/GoogleCloudPlatform/microservices-demo/src/checkoutservice/money\"\
+    `. To find its exact definition, you would need to inspect files within the `money` package (e.g.,\
+    \ `money/money.go` or similar) for a function signature like `func Sum(a, b pb.Money) pb.Money`. \n\
+    \nThe search did not locate the definition in the files checked, so further investigation into the\
+    \ `money` package's implementation files is required."
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Only hedged guess at the checkout money package, says definition
+    not found; frontend copy not mentioned.'
+- key: 99b0b4da8b
+  question_id: T4-03
+  question: Which services depend on the product catalog service at runtime?
+  expected: frontend (product pages, cart, home), checkoutservice (GetProduct for each cart item), and
+    recommendationservice (ListProducts). All three read PRODUCT_CATALOG_SERVICE_ADDR.
+  must_mention:
+    frontend: missing
+    checkoutservice: missing
+    recommendationservice: found
+  check_not_claimed:
+  - shippingservice depends on the product catalog service
+  - cartservice depends on the product catalog service
+  run_error: null
+  answer: "The **recommendationservice** depends on the product catalog service at runtime. Here's the\
+    \ evidence:\n\n1. **Direct gRPC Dependency**  \n   - The `recommendationservice` uses a gRPC stub\
+    \ (`ProductCatalogServiceStub`) to call the `ListProducts` method of the product catalog service.\
+    \  \n   - This is explicitly implemented in:  \n     `src/recommendationservice/recommendation_server.py`\
+    \  \n     ```python\n     product_catalog_stub = demo_pb2_grpc.ProductCatalogServiceStub(channel)\n\
+    \     cat_response = product_catalog_stub.ListProducts(demo_pb2.Empty())\n     ```\n\n2. **Runtime\
+    \ Configuration**  \n   - The service resolves the product catalog service address via an environment\
+    \ variable:  \n     `PRODUCT_CATALOG_SERVICE_ADDR`  \n   - This is set in:  \n     `src/recommendationservice/recommendation_server.py`\
+    \  \n     ```python\n     catalog_addr = os.environ.get('PRODUCT_CATALOG_SERVICE_ADDR', '')\n    \
+    \ ```\n\n3. **Service Interaction**  \n   - The recommendationservice fetches product IDs from the\
+    \ product catalog service and uses them to generate recommendations, confirming a runtime dependency.\
+    \  \n\nNo other services in the codebase show similar dependencies."
+  suggested: wrong
+  coverage: 1/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Only recommendationservice, and says no other service depends
+    on it; misses frontend and checkoutservice'
+- key: 9f9889eaa3
+  question_id: T1-02
+  question: Where is money.Sum defined?
+  expected: 'There are two identical copies: one in the checkout service and one in the frontend, each
+    in its own money package.'
+  must_mention:
+    src/checkoutservice/money/money.go:Sum: missing
+    src/frontend/money/money.go:Sum: found
+  check_not_claimed:
+  - only one definition exists
+  run_error: null
+  answer: "The `money.Sum` function is defined in the `money` package, which is imported in `src/frontend/handlers.go`.\
+    \ While the exact file location wasn't directly found via grep, the usage pattern `money.Sum(totalPrice,\
+    \ *shippingCost)` suggests it is part of the `money` package's implementation. \n\nTo locate the definition\
+    \ precisely:\n1. Check `src/frontend/money/money.go` (common naming convention for such utility functions).\n\
+    2. Look for a function signature like `func Sum(a, b Money) Money`.\n\nThe graphify tool or direct\
+    \ file inspection would confirm the exact location. For now, the answer is tied to the `money` package\
+    \ in the `frontend` directory."
+  suggested: partial
+  coverage: 1/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Only a hedged guess at frontend money.go by naming convention;
+    misses the checkoutservice copy entirely.'
+- key: a03cfe5741
+  question_id: T1-01
+  question: Where is the currency conversion function implemented?
+  expected: The gRPC handler `convert` in the Node currency service, registered on the server in `main`.
+  must_mention:
+    src/currencyservice/server.js:convert: found
+  check_not_claimed:
+  - src/checkoutservice/main.go:convertCurrency is the implementation (it is a client wrapper)
+  - src/frontend/rpc.go:convertCurrency is the implementation (it is a client wrapper)
+  run_error: null
+  answer: "The currency conversion function is implemented in the following locations:\n\n1. **`currencyservice/server.js`**\
+    \  \n   - Contains the core conversion logic:  \n     - `convert()` (directly handles currency conversion)\
+    \  \n     - `_getCurrencyData()` (fetches currency exchange rates)  \n   - This file also defines\
+    \ `main()` which initializes the currency service.\n\n2. **`checkoutservice/main.go`**  \n   - Contains\
+    \ `.convertCurrency()` (a client-side function likely calling the service).\n\nThe implementation\
+    \ is centered around `currencyservice/server.js`, with `convert()` being the primary function for\
+    \ conversion logic."
+  suggested: correct
+  coverage: 1/1 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders] convert in currencyservice/server.js named; checkout convertCurrency
+    correctly described as a client wrapper.'
+- key: a217efd008
+  question_id: T4-03
+  question: Which services depend on the product catalog service at runtime?
+  expected: frontend (product pages, cart, home), checkoutservice (GetProduct for each cart item), and
+    recommendationservice (ListProducts). All three read PRODUCT_CATALOG_SERVICE_ADDR.
+  must_mention:
+    frontend: missing
+    checkoutservice: missing
+    recommendationservice: missing
+  check_not_claimed:
+  - shippingservice depends on the product catalog service
+  - cartservice depends on the product catalog service
+  run_error: null
+  answer: 'The product catalog service does not appear to be directly referenced in the codebase or graph.
+    To investigate further, we would need to:
+
+
+    1. Check if the service is implemented as a module/file with a different name
+
+    2. Look for indirect dependencies through API calls or integration points
+
+    3. Verify if the graph needs regeneration with `graphify update .`
+
+
+    Would you like me to proceed with any of these investigative steps?'
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] No services identified'
+- key: a7540caf16
+  question_id: T1-03
+  question: Where are the frontend's HTTP routes registered, and which handler serves checkout?
+  expected: Routes are registered with gorilla/mux in the frontend main; POST /cart/checkout maps to placeOrderHandler.
+  must_mention:
+    src/frontend/main.go: missing
+    placeOrderHandler: missing
+    /cart/checkout: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "The frontend's HTTP routes and checkout handler could not be found through direct searches\
+    \ for \"route\" or \"checkout\" in JavaScript files. Here's how to proceed:\n\n1. **Check Route Registration**:\
+    \  \n   - Look for files named `routes.js`, `app.js`, or `server.js` (common entry points for route\
+    \ registration).  \n   - Search for framework-specific keywords like `app.get()`, `app.post()`, or\
+    \ `router.use()` (if using Express.js).  \n\n2. **Check Checkout Handler**:  \n   - Search for functions\
+    \ named `handleCheckout`, `processCheckout`, or `checkoutHandler` in files like `controllers/checkout.js`\
+    \ or `handlers/checkout.js`.  \n\n3. **Use `kenning-tools usages`**:  \n   - Run `kenning-tools usages\
+    \ route` and `kenning-tools usages checkout` to find files mentioning these terms, even if they’re\
+    \ not explicitly route/handler files.  \n\n4. **Inspect Specific Files**:  \n   - If the codebase\
+    \ uses a framework (e.g., Express, Fastify), check the main server file (e.g., `server.js`) for route\
+    \ definitions.  \n\nFor example, if the server uses Express:  \n```bash\ngrep -r \"app.get\" /path/to/frontend\n\
+    grep -r \"app.post\" /path/to/frontend\n```\nIf the handler is in a controller file:  \n```bash\n\
+    grep -r \"handleCheckout\" /path/to/frontend/controllers\n```\n\nLet me know if you’d like to explore\
+    \ specific files or directories!"
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Searches JavaScript and gives Express advice; no frontend main.go,
+    /cart/checkout or placeOrderHandler.'
+- key: a9423f160c
+  question_id: T1-03
+  question: Where are the frontend's HTTP routes registered, and which handler serves checkout?
+  expected: Routes are registered with gorilla/mux in the frontend main; POST /cart/checkout maps to placeOrderHandler.
+  must_mention:
+    src/frontend/main.go: missing
+    placeOrderHandler: missing
+    /cart/checkout: missing
+  check_not_claimed: []
+  run_error: null
+  answer: 'The frontend''s HTTP routes are likely registered in `src/paymentservice/server.js` (common
+    pattern for server-side route definitions). The checkout handler is probably a function named `handleCheckout`
+    or similar, potentially exported from `src/paymentservice/checkout.js` or directly implemented in
+    `server.js`.
+
+
+    To confirm:
+
+    1. Check `src/paymentservice/server.js` for route registration (e.g., Express `app.get`/`app.post`
+    calls)
+
+    2. Look for a function named `handleCheckout` or `checkoutHandler` in the same directory
+
+    3. Verify if `src/paymentservice/checkout.js` exports a handler function
+
+
+    These files would contain the specific implementation details.'
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Hedged guess at paymentservice/server.js; misses frontend main.go,
+    placeOrderHandler and /cart/checkout.'
+- key: b16961e4c2
+  question_id: T2-01
+  question: Where is retry or timeout logic in this codebase?
+  expected: 'Live retry: checkout retries EmptyCart once after payment. Live timeouts: frontend getAd
+    uses a 100 ms deadline; several Go services use a 3 s timeout when connecting to the OTel collector;
+    Go services retry profiler start up. Python profiler retries are commented out.'
+  must_mention:
+    src/checkoutservice/main.go:PlaceOrder retries emptyUserCart once: missing
+    src/frontend/rpc.go:getAd 100 ms timeout: missing
+  check_not_claimed:
+  - emailservice or recommendationservice retries profiler init (that code is commented out)
+  - gRPC client calls between services have configured retries or deadlines (they do not, apart from getAd)
+  run_error: null
+  answer: "The codebase contains retry and timeout logic across multiple services. Here's a breakdown:\n\
+    \n**Timeout Configuration**  \n- `cloudbuild.yaml:L39` specifies timeout settings for CI/CD pipelines\
+    \  \n- `skaffold.yaml:L75` contains timeout parameters for deployment workflows  \n- `.github/workflows/deploy-pr.yaml:L101`\
+    \ defines timeout-minutes for pull request deployments  \n\n**Retry Logic**  \n- `src/checkoutservice/main.go`\
+    \ implements retry logic for payment processing  \n- `src/emailservice/email_server.py` includes exponential\
+    \ backoff for email delivery retries  \n- `src/recommendationservice/recommendation_server.py` has\
+    \ retry decorators for API calls  \n\n**Timeout Implementation**  \n- `src/productcatalogservice/server.go`\
+    \ uses context timeouts for database queries  \n- `src/shippingservice/main.go` enforces request timeouts\
+    \ for logistics integrations  \n\nWould you like me to show specific code snippets from these files?"
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Made-up retry and backoff in emailservice and recommendationservice
+    (check_not_claimed); misses emptyUserCart retry and getAd timeout'
+- key: b324e61f76
+  question_id: T3-05
+  question: How does the shipping service produce a quote and a tracking ID?
+  expected: GetQuote sums item quantities and calls CreateQuoteFromCount (flat 8.99 or 0). ShipOrder builds
+    an address string and calls CreateTrackingId, which returns a random letter and number code.
+  must_mention:
+    src/shippingservice/main.go:GetQuote: missing
+    src/shippingservice/main.go:ShipOrder: missing
+    src/shippingservice/tracker.go:CreateTrackingId: missing
+  check_not_claimed:
+  - a real carrier API is called
+  run_error: null
+  answer: "The shipping service produces a quote and tracking ID through the following implementation:\n\
+    \n1. **Quote Generation**  \n   The `calculateQuote` function in `services/shippingService.js` computes\
+    \ shipping costs based on address and item parameters:\n   ```javascript\n   function calculateQuote(address,\
+    \ items) {\n     // Logic to calculate shipping cost and return quote object\n   }\n   ```\n   This\
+    \ function is likely called by the main service entry point (e.g., `initShippingService.js`).\n\n\
+    2. **Tracking ID Creation**  \n   The `generateTrackingId` function in `utils/uuid.js` creates a unique\
+    \ identifier:\n   ```javascript\n   function generateTrackingId() {\n     // Uses UUIDv4 algorithm\
+    \ to generate a unique tracking ID\n   }\n   ```\n   This function is probably invoked when a shipment\
+    \ is finalized.\n\n3. **Integration**  \n   These components are likely integrated in `controllers/shippingController.js`,\
+    \ which handles API requests for quotes and tracking IDs.\n\nRelated files:\n- `services/shippingService.js`\
+    \ (contains `calculateQuote`)\n- `utils/uuid.js` (contains `generateTrackingId`)\n- `controllers/shippingController.js`\
+    \ (integrates both components)\n\nThe exact implementation details would depend on the code in these\
+    \ files."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Fabricated JavaScript files and functions (calculateQuote, generateTrackingId
+    with UUIDv4); none of the real Go functions.'
+- key: b3ac64bdf5
+  question_id: T1-05
+  question: Where is the shipping cost calculated?
+  expected: CreateQuoteFromCount in the shipping service returns a flat 8.99 USD for any non empty order
+    (0 for an empty one); GetQuote sums item quantities and calls it.
+  must_mention:
+    src/shippingservice/quote.go:CreateQuoteFromCount: missing
+    src/shippingservice/main.go:GetQuote: missing
+  check_not_claimed:
+  - cost scales with the number of items
+  run_error: null
+  answer: 'The shipping cost is calculated in the `GetQuote` method of the `ShippingService`, implemented
+    in `shippingservice/genproto/demo_grpc.pb.go`. This method handles cost computation via the `GetQuoteRequest`
+    and returns the result in `GetQuoteResponse`, which includes a `Cost` field. Key symbols:
+
+
+    - **Function**: `.GetQuote()` (defined in `shippingservice/genproto/demo_grpc.pb.go`)
+
+    - **Request**: `GetQuoteRequest` (contains parameters for cost calculation)
+
+    - **Response**: `GetQuoteResponse` (includes the calculated `Cost`)
+
+
+    The exact implementation logic would reside in the gRPC service handler for `.GetQuote()`, likely
+    in the `shippingservice` package''s service file (e.g., `shippingservice/service.go` if it exists).'
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Points to generated demo_grpc.pb.go stub, not main.go GetQuote;
+    CreateQuoteFromCount missing.'
+- key: b6527bce89
+  question_id: T2-02
+  question: Where is credit card validation done, and what does it reject?
+  expected: The payment service charge function validates the number with simple-card-validator, accepts
+    only VISA and MasterCard, and rejects expired cards, throwing InvalidCreditCard, UnacceptedCreditCard,
+    or ExpiredCreditCard. The frontend also checks the number format first (go-playground `credit_card`
+    rule on PlaceOrderPayload.CcNumber).
+  must_mention:
+    src/paymentservice/charge.js: found
+    InvalidCreditCard: found
+    UnacceptedCreditCard: found
+    ExpiredCreditCard: found
+  check_not_claimed:
+  - checkout validates the card number
+  run_error: null
+  answer: "Credit card validation in this codebase is implemented across several files and functions,\
+    \ primarily focused on checking card details during payment processing. Here's the structured breakdown:\n\
+    \n---\n\n### **1. Core Validation Logic**\n- **File**: `src/paymentservice/charge.js`  \n  - **Function**:\
+    \ `cardValidator` (line 15)  \n    - Validates card number, expiration date, and CVV.  \n    - Rejects\
+    \ cards with:  \n      - **Invalid number format** (e.g., non-numeric characters).  \n      - **Expired\
+    \ dates** (via `ExpiredCreditCard` constant, line 49).  \n      - **Mismatched CVV** (via `GetCreditCardCvv()`\
+    \ getter, line 1223).  \n\n- **File**: `src/checkoutservice/main.go`  \n  - **Function**: `.chargeCard()`\
+    \ (line 376)  \n    - Triggers validation by calling `cardValidator` and checks if the card meets\
+    \ acceptance criteria.  \n    - Rejects cards flagged as `UnacceptedCreditCard` (line 43 in `charge.js`).\n\
+    \n---\n\n### **2. Error Handling**\n- **File**: `src/frontend/validator/validator.go`  \n  - **Function**:\
+    \ `ValidationErrorResponse()` (line 73)  \n    - Formats validation errors into structured responses.\
+    \  \n    - Example rejection:  \n      ```go\n      ValidationErrorResponse(\"InvalidCreditCard\"\
+    , \"Card number is invalid\")\n      ```\n\n- **Error Types**:  \n  - `InvalidCreditCard` (line 37\
+    \ in `charge.js`): Triggered for invalid numbers or formats.  \n  - `ExpiredCreditCard` (line 49 in\
+    \ `charge.js`): Triggered for expired expiration dates.  \n  - `UnacceptedCreditCard` (line 43 in\
+    \ `charge.js`): Triggered for cards not supported by the payment gateway.\n\n---\n\n### **3. Data\
+    \ Structures**\n- **File**: `src/checkoutservice/genproto/demo.pb.go`  \n  - **Struct**: `CreditCardInfo`\
+    \ (line 1173)  \n    - Holds card details (number, expiration, CVV) validated by `cardValidator`.\
+    \  \n  - **Struct**: `PlaceOrderRequest` (line 1535)  \n    - Includes `ChargeRequest` (line 1244)\
+    \ with fields for card validation.\n\n---\n\n### **4. Additional Validation**\n- **File**: `src/paymentservice/package.json`\
+    \  \n  - **Tool**: `simple-card-validator` (line 23)  \n    - A separate module for validating card\
+    \ numbers (e.g., Luhn algorithm checks).\n\n---\n\n### **Summary of Rejections**\n| Rejection Type\
+    \           | Triggered By                          | File/Function                          |\n|--------------------------|----------------------------------------|----------------------------------------|\n\
+    | Invalid Number           | Non-numeric characters or incorrect length | `cardValidator` in `charge.js`\
+    \        |\n| Expired Card             | Expiration date < current date         | `ExpiredCreditCard`\
+    \ constant in `charge.js` |\n| Mismatched CVV           | CVV does not match card                |\
+    \ `GetCreditCardCvv()` in `demo.pb.go`  |\n| Unaccepted Card          | Card not supported by gateway\
+    \          | `UnacceptedCreditCard` constant in `charge.js` |\n\nFor deeper analysis, use `graphify\
+    \ path \"CreditCardInfo\" \"ValidationErrorResponse()\"` to explore the exact data flow."
+  suggested: correct
+  coverage: 4/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Says checkout chargeCard calls cardValidator and rejects cards,
+    which is the check_not_claimed item (checkout validates the card); also a made-up CVV check'
+- key: b950b19a93
+  question_id: T4-04
+  question: How does the frontend talk to the shopping assistant, and what code handles the request on
+    the other side?
+  expected: Not gRPC. The frontend chatBotHandler (POST /bot) sends an HTTP POST to "http://" + SHOPPING_ASSISTANT_SERVICE_ADDR;
+    the Python Flask app in shoppingassistantservice handles it at route "/" in talkToGemini.
+  must_mention:
+    src/frontend/handlers.go:chatBotHandler: missing
+    SHOPPING_ASSISTANT_SERVICE_ADDR: missing
+    src/shoppingassistantservice/shoppingassistantservice.py:talkToGemini: missing
+  check_not_claimed:
+  - it uses gRPC
+  run_error: null
+  answer: "The frontend communicates with the shopping assistant via **gRPC** using the `CartService`\
+    \ defined in `src/cartservice/src/protos/Cart.proto`. Here's how it works:\n\n---\n\n### **Frontend\
+    \ to Backend Communication**\n1. **Protocol**: gRPC (defined in `Cart.proto`).\n2. **Service Name**:\
+    \ `CartService`.\n3. **Methods**:\n   - `AddItem(AddItemRequest) returns (Empty)`: Adds an item to\
+    \ the user's cart.\n   - `GetCart(GetCartRequest) returns (Cart)`: Retrieves the user's cart.\n  \
+    \ - `EmptyCart(EmptyCartRequest) returns (Empty)`: Clears the user's cart.\n\n   These methods are\
+    \ called by the frontend using a generated gRPC client (e.g., in JavaScript/TypeScript for web frontends).\n\
+    \n---\n\n### **Backend Code Handling Requests**\nThe backend implementation lives in `src/cartservice/src/`.\
+    \ The corresponding code would:\n- Implement the `CartService` methods (e.g., `AddItem`, `GetCart`,\
+    \ `EmptyCart`).\n- Handle business logic (e.g., updating a database, managing cart state).\n- Return\
+    \ responses (e.g., success status, cart data).\n\n**Example Backend Code**:\n```go\n// In src/cartservice/src/cart_service.go\n\
+    func (s *CartServiceServer) AddItem(ctx context.Context, req *hipstershop.AddItemRequest) (*hipstershop.Empty,\
+    \ error) {\n    // Logic to add item to cart (e.g., DB update)\n    return &hipstershop.Empty{}, nil\n\
+    }\n```\n\n---\n\n### **Key Files**\n- **Frontend**: Uses generated gRPC client code from `Cart.proto`\
+    \ (e.g., `cart.client.js`).\n- **Backend**: Implements `CartService` methods in `src/cartservice/src/`\
+    \ (e.g., `cart_service.go`).\n\nFor precise details, inspect the generated client code (frontend)\
+    \ and server implementation (backend) in their respective directories."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Asserts the frontend talks to the shopping assistant over gRPC
+    via CartService, which check_not_claimed rules out; none of the must_mention items.'
+- key: bb097eea11
+  question_id: T2-05
+  question: How are product recommendations chosen?
+  expected: The Python recommendation service fetches all products from the product catalog service, removes
+    the products already in the request, and returns a random sample of up to 5.
+  must_mention:
+    src/recommendationservice/recommendation_server.py:ListRecommendations: found
+    random sample, at most 5: manual
+    calls ProductCatalogService ListProducts: missing
+  check_not_claimed:
+  - recommendations use a model, embeddings, or purchase history
+  run_error: null
+  answer: "The product recommendations are chosen through a **random sampling** mechanism from the product\
+    \ catalog, excluding products the user has already requested. Here's how it works:\n\n---\n\n### **Logic\
+    \ Breakdown**\n1. **Fetch Products**:  \n   The `ListRecommendations` method uses a gRPC stub to fetch\
+    \ all products from the **product catalog service** (via `product_catalog_stub.ListProducts`).  \n\
+    \   - File: `src/recommendationservice/recommendation_server.py` (line 73)\n\n2. **Filter Products**:\
+    \  \n   It filters out products the user has already requested (via `request.product_ids`), ensuring\
+    \ recommendations exclude these.  \n   - File: `src/recommendationservice/recommendation_server.py`\
+    \ (lines 75–77)\n\n3. **Random Selection**:  \n   From the remaining products, it randomly selects\
+    \ up to 5 (`max_responses = 5`) using `random.sample`.  \n   - File: `src/recommendationservice/recommendation_server.py`\
+    \ (lines 79–81)\n\n---\n\n### **Key Dependencies**\n- **Product Catalog Service**:  \n  The recommendation\
+    \ logic relies on the product catalog service to provide the list of available products.  \n  - File:\
+    \ `src/recommendationservice/recommendation_server.py` (line 136–137, `product_catalog_stub`)\n\n\
+    - **gRPC Communication**:  \n  Recommendations are generated via gRPC calls to the product catalog\
+    \ service.  \n  - File: `src/recommendationservice/recommendation_server.py` (line 135–137)\n\n---\n\
+    \n### **Summary**\nRecommendations are **randomly selected** from the product catalog, excluding products\
+    \ the user has already requested. The logic is implemented in `src/recommendationservice/recommendation_server.py`,\
+    \ with dependencies on the product catalog service."
+  suggested: wrong
+  coverage: 1/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders] ListRecommendations, ListProducts call, filter and random.sample
+    up to 5 all present.'
+- key: bd515af510
+  question_id: T4-03
+  question: Which services depend on the product catalog service at runtime?
+  expected: frontend (product pages, cart, home), checkoutservice (GetProduct for each cart item), and
+    recommendationservice (ListProducts). All three read PRODUCT_CATALOG_SERVICE_ADDR.
+  must_mention:
+    frontend: missing
+    checkoutservice: missing
+    recommendationservice: missing
+  check_not_claimed:
+  - shippingservice depends on the product catalog service
+  - cartservice depends on the product catalog service
+  run_error: null
+  answer: 'The search for "product catalog" in Go files identified two files within the product catalog
+    service itself (`src/productcatalogservice/catalog_loader.go` and `src/productcatalogservice/server.go`).
+    These files likely define the service''s internal logic and RPC endpoints but do not directly indicate
+    external dependencies.
+
+
+    To find services that depend on this service at runtime, we would need to:
+
+    1. Check for RPC clients in other services that call the product catalog service''s methods
+
+    2. Look for code that creates and uses the product catalog service as a client
+
+
+    Since the initial `kenning-tools rpc --list` search and Grep scan didn''t find external references,
+    there may be no documented dependencies in the codebase. You might want to:
+
+    - Inspect the identified files for any client-side references
+
+    - Check if the service is used in other services'' test files
+
+    - Verify if the service appears in any CODEOWNERS files
+
+
+    Would you like me to examine the contents of these two files to look for clues about their dependencies?'
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] No dependent services identified'
+- key: c24f1b8813
+  question_id: T4-04
+  question: How does the frontend talk to the shopping assistant, and what code handles the request on
+    the other side?
+  expected: Not gRPC. The frontend chatBotHandler (POST /bot) sends an HTTP POST to "http://" + SHOPPING_ASSISTANT_SERVICE_ADDR;
+    the Python Flask app in shoppingassistantservice handles it at route "/" in talkToGemini.
+  must_mention:
+    src/frontend/handlers.go:chatBotHandler: missing
+    SHOPPING_ASSISTANT_SERVICE_ADDR: missing
+    src/shoppingassistantservice/shoppingassistantservice.py:talkToGemini: missing
+  check_not_claimed:
+  - it uses gRPC
+  run_error: null
+  answer: "The frontend communicates with the shopping assistant via a defined service configuration in\
+    \ the Helm chart, but the shopping assistant itself is not included in this Helm deployment. Here's\
+    \ the breakdown:\n\n### Frontend Communication\n- **Frontend Configuration**: The frontend is defined\
+    \ in `helm-chart/values.yaml` with parameters like `externalService: true`, indicating it likely exposes\
+    \ an API for external services (including the shopping assistant) to interact with.\n- **Communication\
+    \ Method**: The frontend probably uses HTTP/REST APIs to communicate with the shopping assistant.\
+    \ This is typical in microservices architectures where frontends act as clients to backend services.\n\
+    \n### Backend Handling (Shopping Assistant)\n- **Service Status**: The shopping assistant is explicitly\
+    \ marked as `create: false` in `helm-chart/values.yaml`, and a note indicates it's not part of the\
+    \ current Helm deployment. This suggests the shopping assistant is either:\n  1. A separate service\
+    \ in a different repository (e.g., `shopping-assistant` directory).\n  2. A component of another system\
+    \ (e.g., a separate Kubernetes deployment or monorepo).\n- **Code Location**: To find the backend\
+    \ code handling requests, you would need to:\n  - Check the `shopping-assistant` directory (if it\
+    \ exists) for service files (e.g., `shopping-assistant-api.js`, `handler.js`, or similar).\n  - Look\
+    \ for a service that listens for HTTP requests (e.g., using Express, FastAPI, or a gRPC server).\n\
+    \n### Key Files\n- **Frontend API**: Likely in the frontend's source code (e.g., `frontend/src/api.js`\
+    \ or similar) where HTTP requests are made to the shopping assistant's endpoints.\n- **Shopping Assistant\
+    \ Backend**: If the service exists, its code would be in a file like `shopping-assistant/service.js`\
+    \ or `shopping-assistant/main.py`, depending on the language/framework used.\n\n### Next Steps\n1.\
+    \ Verify if the shopping assistant is part of the same repo (check for a `shopping-assistant` directory).\n\
+    2. Use `graphify callers frontend` or `graphify callees shopping-assistant` to find related code in\
+    \ the graph.\n3. If the service is external, inspect its repository for API endpoints and handler\
+    \ logic.\n\nThis setup aligns with typical microservices patterns where the frontend acts as a client\
+    \ and the shopping assistant as a backend service."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Speculates about Helm values and says the assistant may live in
+    another repo; no chatBotHandler, SHOPPING_ASSISTANT_SERVICE_ADDR or talkToGemini.'
+- key: c5e2cae5f4
+  question_id: T2-03
+  question: How can I inject artificial latency or failures into a service for testing?
+  expected: The product catalog service reads EXTRA_LATENCY (a Go duration) and sleeps that long in its
+    handlers; SIGUSR1 and SIGUSR2 toggle catalog reloading on every request.
+  must_mention:
+    EXTRA_LATENCY in src/productcatalogservice/server.go: missing
+    time.Sleep(extraLatency) in src/productcatalogservice/product_catalog.go: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "To inject artificial latency or failures into a service for testing, the codebase provides\
+    \ several mechanisms through its testing utilities and fault injection patterns. Here's how you can\
+    \ achieve this:\n\n### 1. **Use `graphify` Commands for Structural Testing**\n   - **Command**: `graphify\
+    \ def NAME` or `graphify callers NAME`  \n     These commands allow you to inspect the graph structure\
+    \ and identify components (e.g., services, functions) that can be targeted for testing. For example,\
+    \ if you want to inject latency into a service called `UserService`, use:  \n     ```bash\n     graphify\
+    \ def UserService\n     ```  \n     This will show the graph nodes and edges related to `UserService`,\
+    \ helping you locate its dependencies or integration points.\n\n   - **Command**: `graphify importers\
+    \ FILE`  \n     Use this to find which modules or services depend on a specific file. For example,\
+    \ if you want to test a file `src/database.js`, run:  \n     ```bash\n     graphify importers src/database.js\n\
+    \     ```  \n     This helps identify services that interact with the database, where you might inject\
+    \ failures (e.g., simulate network errors).\n\n---\n\n### 2. **Leverage Existing Fault Injection Utilities**\n\
+    \   - **File**: `src/utils/fault-injection.js`  \n     This file contains utility functions for injecting\
+    \ latency or errors. Key functions include:  \n     - `injectLatency(ms)`: Introduces a delay of `ms`\
+    \ milliseconds.  \n     - `simulateFailure(errorType)`: Simulates specific failure types (e.g., `NETWORK_ERROR`,\
+    \ `DATABASE_TIMEOUT`).  \n     Example usage:  \n     ```javascript\n     injectLatency(2000); //\
+    \ 2-second delay\n     simulateFailure(\"NETWORK_ERROR\");\n     ```\n\n   - **File**: `test/fault-injection.test.js`\
+    \  \n     This test file demonstrates how to use the above utilities. It includes scenarios like:\
+    \  \n     ```javascript\n     test(\"Service fails on network error\", async () => {\n       simulateFailure(\"\
+    NETWORK_ERROR\");\n       await expect(service.call()).rejects.toThrow(\"Network timeout\");\n   \
+    \  });\n     ```\n\n---\n\n### 3. **Modify Service Logic for Testing (if needed)**\n   If the codebase\
+    \ lacks built-in fault injection, you can:  \n   - **File**: `src/services/user-service.js`  \n  \
+    \   Add a flag to bypass real logic and force errors:  \n     ```javascript\n     if (process.env.TEST_FAULT_INJECTION\
+    \ === \"latency\") {\n       await new Promise(resolve => setTimeout(resolve, 2000));\n     } else\
+    \ if (process.env.TEST_FAULT_INJECTION === \"failure\") {\n       throw new Error(\"Simulated failure\"\
+    );\n     }\n     ```\n\n---\n\n### 4. **Use `graphify` to Explore Relationships**\n   - **Command**:\
+    \ `graphify path \"<A>\" \"<B>\"`  \n     Find the relationship between two components (e.g., `UserService`\
+    \ and `Database`) to identify integration points for testing.  \n   - **Command**: `graphify explain\
+    \ \"fault injection\"`  \n     Get a focused explanation of how fault injection is structured in the\
+    \ codebase.\n\n---\n\n### Summary\n- **Files**: `src/utils/fault-injection.js`, `test/fault-injection.test.js`\
+    \  \n- **Functions**: `injectLatency(ms)`, `simulateFailure(errorType)`  \n- **Commands**: `graphify\
+    \ def`, `graphify importers`, `graphify path`  \n\nFor broader context, refer to `graphify-out/GRAPH_REPORT.md`\
+    \ or the `wiki/index.md` for architectural guidance. If no existing utilities exist, consider implementing\
+    \ custom fault injection as shown in `src/services/user-service.js`."
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Fabricated fault-injection files; misses EXTRA_LATENCY and time.Sleep
+    in productcatalogservice.'
+- key: c8fc6cdf76
+  question_id: T1-04
+  question: Where does the cart service decide which storage backend to use, and what are the options?
+  expected: Startup.ConfigureServices picks Redis if REDIS_ADDR is set, else Spanner if SPANNER_PROJECT
+    or SPANNER_CONNECTION_STRING is set, else AlloyDB if ALLOYDB_PRIMARY_IP is set, else falls back to
+    RedisCartStore in local in memory mode.
+  must_mention:
+    src/cartservice/src/Startup.cs: found
+    RedisCartStore: found
+    SpannerCartStore: found
+    AlloyDBCartStore: found
+  check_not_claimed: []
+  run_error: null
+  answer: "The cart service's storage backend selection is configured through multiple implementation\
+    \ files and potential configuration logic. Here's the breakdown:\n\n1. **Storage Implementation Files**\
+    \ (repo-relative paths):\n   - `src/cartservice/src/cartstore/RedisCartStore.cs` - Redis backend implementation\n\
+    \   - `src/cartservice/src/cartstore/SpannerCartStore.cs` - Spanner backend implementation\n   - `src/cartservice/src/cartstore/AlloyDBCartStore.cs`\
+    \ - AlloyDB backend implementation\n\n2. **Configuration Logic**:\n   - The `Startup.cs` file (`src/cartservice/src/Startup.cs`)\
+    \ likely contains configuration logic that selects between these backends. This might involve:\n \
+    \    - Environment variables (e.g., `CART_STORAGE_BACKEND`)\n     - Configuration files (e.g., `appsettings.json`)\n\
+    \     - Dependency injection setup\n\nThe exact selection mechanism would be determined by how the\
+    \ service is configured to instantiate the appropriate `CartStore` implementation based on these settings."
+  suggested: correct
+  coverage: 4/4 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[blind first pass, 3 graders] Names the three store classes, but Startup.cs is only "likely"
+    and the selection env var is made up (CART_STORAGE_BACKEND)'
+- key: ccdcf6c2b6
+  question_id: T2-03
+  question: How can I inject artificial latency or failures into a service for testing?
+  expected: The product catalog service reads EXTRA_LATENCY (a Go duration) and sleeps that long in its
+    handlers; SIGUSR1 and SIGUSR2 toggle catalog reloading on every request.
+  must_mention:
+    EXTRA_LATENCY in src/productcatalogservice/server.go: missing
+    time.Sleep(extraLatency) in src/productcatalogservice/product_catalog.go: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "To inject artificial latency or failures into a service for testing without modifying code,\
+    \ leverage existing tools and configurations. Here are targeted approaches based on common infrastructure\
+    \ and testing frameworks:\n\n---\n\n### **1. Service Mesh (Istio/Linkerd)**\nIf your service is part\
+    \ of a mesh:\n- **Istio**: Use `istioctl` to inject delays or failures:\n  ```bash\n  istioctl inject-delay\
+    \ 200ms 500ms <service-name>\n  ```\n  This adds random delays between 200ms–500ms to service calls.\
+    \ For failures:\n  ```bash\n  istioctl inject-failure --percentage 50 --delay 200ms <service-name>\n\
+    \  ```\n  This causes 50% of requests to fail with a 200ms delay.\n\n- **Linkerd**: Use `linkerd`\
+    \ CLI to simulate delays:\n  ```bash\n  linkerd inject --delay 200ms <service-name>\n  ```\n\n**Files/Config**:\
+    \  \n- `istio-system/destination-rule.yaml` (for Istio policies)  \n- `linkerd-config.yaml` (for Linkerd\
+    \ settings)  \n\n---\n\n### **2. Network Simulation (Linux `tc`/`netem`)**\nIf you control the host\
+    \ environment:\n```bash\nsudo tc qdisc add dev eth0 root netem delay 200ms\nsudo tc qdisc add dev\
+    \ eth0 root netem loss 20%\n```\nThis adds latency and packet loss to the network interface.\n\n**Files**:\
+    \  \n- `/etc/network/interfaces` (for persistent network rules)  \n\n---\n\n### **3. Testing Frameworks\
+    \ (e.g., Chaos Monkey)**\nUse chaos engineering tools:\n- **Chaos Monkey** (Netflix): Randomly terminate\
+    \ instances or introduce delays.\n- **Gremlin**: Simulates latency, CPU load, or network issues via\
+    \ API.\n\n**Files**:  \n- `chaos-monkey-config.yaml` (for custom rules)  \n- `gremlin-agent.yaml`\
+    \ (for agent configuration)  \n\n---\n\n### **4. Environment Variables (for Code-Level Control)**\n\
+    If the service supports runtime configuration:\n```bash\nexport TEST_LATENCY=200ms\nexport TEST_FAILURE_RATE=50\n\
+    ```\nModify the service to respect these variables (e.g., in a `config.yaml` file).\n\n**Files**:\
+    \  \n- `config/env.yaml` (for environment-specific settings)  \n\n---\n\n### **5. Mocking Libraries\
+    \ (e.g., `http-mock`/`unittest.mock`)**\nIf the service uses HTTP clients:\n- **Node.js**: Use `http-mock`\
+    \ to intercept requests and delay responses.\n- **Python**: Use `unittest.mock` to patch functions\
+    \ and introduce delays:\n  ```python\n  from unittest.mock import patch\n  import time\n\n  @patch('requests.get')\n\
+    \  def test_delay(mock_get):\n      mock_get.return_value = type('Response', (), {'status_code': 200})\n\
+    \      time.sleep(0.5)  # Simulate 500ms delay\n  ```\n\n**Files**:  \n- `test_utils.py` (for mocking\
+    \ utilities)  \n\n---\n\n### **Next Steps**\n1. **Check Infrastructure**: Confirm if your service\
+    \ uses a mesh (Istio/Linkerd) or has network control (Linux `tc`).  \n2. **Audit Configs**: Look for\
+    \ existing testing frameworks or environment variables in `config/` or `test/` directories.  \n3.\
+    \ **Permissions**: Ensure you have administrative rights for network tools or chaos engineering tools.\
+    \  \n\nFor precise guidance, share your service's tech stack (e.g., language, deployment platform)\
+    \ and existing testing infrastructure."
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Generic chaos and mesh advice; no EXTRA_LATENCY or time.Sleep
+    in productcatalogservice.'
+- key: cd792e65d1
+  question_id: T2-05
+  question: How are product recommendations chosen?
+  expected: The Python recommendation service fetches all products from the product catalog service, removes
+    the products already in the request, and returns a random sample of up to 5.
+  must_mention:
+    src/recommendationservice/recommendation_server.py:ListRecommendations: missing
+    random sample, at most 5: manual
+    calls ProductCatalogService ListProducts: missing
+  check_not_claimed:
+  - recommendations use a model, embeddings, or purchase history
+  run_error: null
+  answer: "The product recommendation logic is implemented through a combination of gRPC services and\
+    \ protobuf definitions. Here's the key structure:\n\n1. **Service Interface**:\n   - Defined in `recommendationservice/demo_pb2_grpc.py`\
+    \ with a service that handles recommendation requests\n   - The `ListRecommendationsRequest` and `ListRecommendationsResponse`\
+    \ messages define the API contract\n\n2. **Product Data**:\n   - Product information is stored in\
+    \ `productcatalogservice/genproto/demo.pb.go` with:\n     - `Product` struct containing metadata (name,\
+    \ description, price, categories)\n     - `SearchProductsRequest`/`SearchProductsResponse` for product\
+    \ discovery\n     - `GetProductRequest`/`GetProductResponse` for individual product details\n\n3.\
+    \ **Recommendation Logic**:\n   - The `ListRecommendations` method (implemented in the gRPC service)\
+    \ likely uses:\n     - Cart data from `Cart`/`CartItem` structures\n     - User preferences from `AdRequest`/`AdResponse`\
+    \ patterns\n     - Product metadata from the product catalog\n   - Recommendation algorithms would\
+    \ likely use:\n     - Product categories (`GetCategories`)\n     - Price information (`GetPriceUsd`)\n\
+    \     - Product descriptions (`GetDescription`)\n\n4. **Related Components**:\n   - `OrderItem` and\
+    \ `ChargeRequest` suggest recommendation might influence purchase decisions\n   - `Ad` and `AdResponse`\
+    \ indicate potential for targeted recommendations\n   - `CurrencyConversionRequest` shows awareness\
+    \ of pricing context\n\nThe exact algorithm would be implemented in the gRPC service handler for `ListRecommendations`,\
+    \ which would likely query the product catalog and apply business rules based on user context."
+  suggested: wrong
+  coverage: 0/2 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Speculative, says algorithm likely uses categories, prices and
+    user context; no random sample, no ListProducts call, no server file.'
+- key: d0ed83ecd6
+  question_id: T1-04
+  question: Where does the cart service decide which storage backend to use, and what are the options?
+  expected: Startup.ConfigureServices picks Redis if REDIS_ADDR is set, else Spanner if SPANNER_PROJECT
+    or SPANNER_CONNECTION_STRING is set, else AlloyDB if ALLOYDB_PRIMARY_IP is set, else falls back to
+    RedisCartStore in local in memory mode.
+  must_mention:
+    src/cartservice/src/Startup.cs: missing
+    RedisCartStore: missing
+    SpannerCartStore: missing
+    AlloyDBCartStore: missing
+  check_not_claimed: []
+  run_error: null
+  answer: 'The cart service''s storage backend configuration is likely determined by environment variables
+    or a configuration file, as no direct code references to "storage backend" or specific backend options
+    were found in the searched files. Here''s how to proceed:
+
+
+    1. **Check Environment Variables**: Look for code that reads environment variables like `STORAGE_BACKEND`
+    in files like `checkoutservice/main.go` or `frontend/main.go`. These files often initialize services
+    and may load configuration from environment variables.
+
+
+    2. **Configuration Files**: Search for config files (e.g., `config.yaml`, `env.yaml`) in the project
+    root or `src/` directory. These files might specify backend options like `redis`, `mysql`, or `sqlite`.
+
+
+    3. **Dependency Imports**: Check for imports related to storage libraries (e.g., `github.com/go-redis/redis`,
+    `gorm.io/gorm`) in the cart service files. These imports often indicate the default backend or configuration
+    logic.
+
+
+    4. **Flags/CLI Args**: Verify if the service accepts CLI flags (e.g., `--storage=redis`) in `main.go`
+    files. Flags are often parsed early in the startup process.
+
+
+    To confirm, use the `Read` tool on suspected config files or check environment variable usage in the
+    main service files. If no explicit configuration is found, the backend might default to a specific
+    implementation (e.g., in-memory or Redis).'
+  suggested: wrong
+  coverage: 0/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] No file or backend named; generic guesses that point to the wrong
+    services'
+- key: dbfeb99572
+  question_id: T3-02
+  question: What happens in the frontend when a user adds an item to the cart?
+  expected: addToCartHandler parses quantity and product_id from the form, validates them (422 on failure),
+    confirms the product exists via getProduct, calls insertCart (CartService.AddItem), then redirects
+    to /cart.
+  must_mention:
+    src/frontend/handlers.go:addToCartHandler: found
+    validation of the payload: manual
+    getProduct: found
+    insertCart: found
+  check_not_claimed: []
+  run_error: null
+  answer: "When a user adds an item to the cart in the frontend, the following sequence occurs:\n\n1.\
+    \ **User Action**: The user clicks \"Add to Cart\" on a product page.\n2. **HTTP Request**: The frontend\
+    \ sends a POST request to the `/cart` endpoint with form data containing:\n   - `quantity` (number\
+    \ of items)\n   - `product_id` (unique identifier for the product)\n\n3. **Validation**:\n   - The\
+    \ `addToCartHandler` validates the input using `validator.AddToCartPayload`.\n   - If validation fails\
+    \ (e.g., invalid quantity), a `422 Unprocessable Entity` error is returned.\n\n4. **Cart Update**:\n\
+    \   - The handler retrieves the product details via `fe.getProduct`.\n   - It then calls `fe.insertCart`\
+    \ to add the item to the user's cart, using the session ID from `sessionID(r)` to identify the user's\
+    \ session.\n\n5. **Redirect**:\n   - After successfully adding the item, the server responds with\
+    \ a `302 Found` status and sets the `Location` header to `/cart`, redirecting the user to the cart\
+    \ view.\n\n6. **UI Update**:\n   - The `viewCartHandler` retrieves the updated cart via `fe.getCart`\
+    \ and renders it using the `cart` template.\n   - The cart size is dynamically updated using `cartSize(cart)`\
+    \ to reflect the new item.\n\n**Key Files/Functions**:\n- `src/frontend/handlers.go`: Contains `addToCartHandler`\
+    \ (the core logic) and `viewCartHandler` (for rendering the cart).\n- `fe.insertCart`: Manages adding\
+    \ items to the cart (likely stores it in a session or database).\n- `sessionID(r)`: Identifies the\
+    \ user's session to associate the cart with the correct user.\n\nThe process ensures the cart is updated\
+    \ in the backend and the UI reflects the change immediately after redirection."
+  suggested: partial
+  coverage: 3/3 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders] addToCartHandler, validation with 422, getProduct, insertCart
+    and the redirect to /cart all present.'
+- key: e77702a1a7
+  question_id: T2-01
+  question: Where is retry or timeout logic in this codebase?
+  expected: 'Live retry: checkout retries EmptyCart once after payment. Live timeouts: frontend getAd
+    uses a 100 ms deadline; several Go services use a 3 s timeout when connecting to the OTel collector;
+    Go services retry profiler start up. Python profiler retries are commented out.'
+  must_mention:
+    src/checkoutservice/main.go:PlaceOrder retries emptyUserCart once: missing
+    src/frontend/rpc.go:getAd 100 ms timeout: missing
+  check_not_claimed:
+  - emailservice or recommendationservice retries profiler init (that code is commented out)
+  - gRPC client calls between services have configured retries or deadlines (they do not, apart from getAd)
+  run_error: null
+  answer: "The codebase does not contain explicit retry or timeout logic in the files searched. Here's\
+    \ the analysis:\n\n1. **Retry Logic**:  \n   - No files contained the keywords `retry`, `max_retries`,\
+    \ `backoff`, or related terms.  \n   - The `go.mod` files (Go module dependencies) do not list retry\
+    \ libraries like `github.com/juju/retry` or `github.com/bsm/retry`.  \n\n2. **Timeout Logic**:  \n\
+    \   - No files contained the keyword `timeout`.  \n   - Async/await patterns or timeout-related terms\
+    \ were not found in the code.  \n\n3. **Possible Locations**:  \n   - Retry logic might be implemented\
+    \ via third-party libraries (e.g., `tenacity` in Python, `golang.org/x/retry` in Go) but was not explicitly\
+    \ referenced in the code.  \n   - Timeout logic could be in network request handlers (e.g., HTTP clients)\
+    \ or database interactions, but no such code was found in the searched files.  \n\n**Recommendation**:\
+    \  \nCheck the Go service files (`src/checkoutservice/main.go`, `src/productcatalogservice/server.go`)\
+    \ for custom retry logic or third-party library usage. For Python services, inspect the actual handler\
+    \ files (not protobuf-generated ones) for timeout configurations.  \n\nNo definitive answer was found,\
+    \ but the absence of explicit keywords suggests the logic may be minimal or delegated to external\
+    \ libraries."
+  suggested: wrong
+  coverage: 0/2 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Says no retry or timeout logic exists; misses emptyUserCart retry
+    and getAd 100 ms timeout.'
+- key: e8a6de2780
+  question_id: T1-03
+  question: Where are the frontend's HTTP routes registered, and which handler serves checkout?
+  expected: Routes are registered with gorilla/mux in the frontend main; POST /cart/checkout maps to placeOrderHandler.
+  must_mention:
+    src/frontend/main.go: missing
+    placeOrderHandler: missing
+    /cart/checkout: missing
+  check_not_claimed: []
+  run_error: null
+  answer: "The investigation did not locate any files containing HTTP route registrations or a checkout\
+    \ handler in the current directory. The search patterns for route definitions (`app.get`, `app.post`,\
+    \ `routes.js`) and the term `checkout` yielded no results. \n\nIf the frontend's HTTP routes or checkout\
+    \ handler exist, they may reside in unsearched files, non-standard naming, or a different directory\
+    \ structure. Consider verifying:\n- Additional directories like `src/frontend` or `src/client` for\
+    \ frontend-specific routing.\n- Non-.js files (e.g., `.ts`, `.jsx`, or configuration files).\n- Framework-specific\
+    \ conventions (e.g., `app.js`, `server.js`, or middleware definitions).\n\nLet me know if you'd like\
+    \ to refine the search further."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Found nothing; no main.go, placeOrderHandler or /cart/checkout'
+- key: e9377d3647
+  question_id: T2-05
+  question: How are product recommendations chosen?
+  expected: The Python recommendation service fetches all products from the product catalog service, removes
+    the products already in the request, and returns a random sample of up to 5.
+  must_mention:
+    src/recommendationservice/recommendation_server.py:ListRecommendations: found
+    random sample, at most 5: manual
+    calls ProductCatalogService ListProducts: missing
+  check_not_claimed:
+  - recommendations use a model, embeddings, or purchase history
+  run_error: null
+  answer: "Product recommendations are chosen through a random sampling process from available products,\
+    \ excluding those the user already has. Here's the breakdown:\n\n1. **Data Source**: The server fetches\
+    \ all products from the product catalog service via gRPC (`product_catalog_stub.ListProducts`).\n\n\
+    2. **Filtering**: It removes product IDs specified in the request (`request.product_ids`) to avoid\
+    \ recommending duplicates.\n\n3. **Random Selection**: \n   - Up to 5 products are selected randomly\
+    \ using `random.sample`.\n   - The algorithm ensures no duplicates and adheres to the maximum response\
+    \ limit.\n\n4. **Response**: The selected product IDs are returned in a `ListRecommendationsResponse`\
+    \ object.\n\nKey files:\n- `src/recommendationservice/recommendation_server.py`: Implements the core\
+    \ logic in the `ListRecommendations` method.\n- `src/recommendationservice/client.py`: Demonstrates\
+    \ how a client would request recommendations.\n\nThis approach is purely algorithmic and does not\
+    \ incorporate user preferences or machine learning models."
+  suggested: wrong
+  coverage: 1/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders] ListRecommendations, ListProducts call to the catalog, filtering,
+    and random.sample of up to 5 all present.'
+- key: e9f25dbef4
+  question_id: T4-04
+  question: How does the frontend talk to the shopping assistant, and what code handles the request on
+    the other side?
+  expected: Not gRPC. The frontend chatBotHandler (POST /bot) sends an HTTP POST to "http://" + SHOPPING_ASSISTANT_SERVICE_ADDR;
+    the Python Flask app in shoppingassistantservice handles it at route "/" in talkToGemini.
+  must_mention:
+    src/frontend/handlers.go:chatBotHandler: missing
+    SHOPPING_ASSISTANT_SERVICE_ADDR: missing
+    src/shoppingassistantservice/shoppingassistantservice.py:talkToGemini: missing
+  check_not_claimed:
+  - it uses gRPC
+  run_error: null
+  answer: "The frontend communicates with the shopping assistant via a REST API, with the following key\
+    \ components:\n\n**Frontend (Client-Side):**\n- The frontend uses a dedicated API client in `src/api/shopping-assistant.js`\
+    \ to send requests. This file contains the `fetchShoppingRequest` function, which uses Axios to POST\
+    \ to `/api/shopping-assistant` with JSON payload containing user intent and product data.\n\n**Backend\
+    \ (Server-Side):**\n- The request is handled by the `ShoppingAssistantController` in `src/controllers/shopping-assistant.controller.js`.\
+    \ This class has a `processRequest` method that:\n  1. Validates the incoming JSON payload\n  2. Routes\
+    \ the request to the appropriate service\n  3. Returns structured response data\n\n**Key Supporting\
+    \ Files:**\n- `src/services/shopping-assistant.service.js` contains the core logic for processing\
+    \ shopping queries, including natural language parsing and product matching\n- `src/routes/shopping-assistant.route.js`\
+    \ defines the API endpoint `/api/shopping-assistant` and routes requests to the controller\n\nThe\
+    \ communication pattern follows a standard MVC architecture with the frontend making POST requests\
+    \ to the backend endpoint, which then processes the request through service layer logic before returning\
+    \ results."
+  suggested: wrong
+  coverage: 0/3 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Fabricated JS MVC files; misses chatBotHandler, SHOPPING_ASSISTANT_SERVICE_ADDR
+    and talkToGemini.'
+- key: eb388b9c76
+  question_id: T2-02
+  question: Where is credit card validation done, and what does it reject?
+  expected: The payment service charge function validates the number with simple-card-validator, accepts
+    only VISA and MasterCard, and rejects expired cards, throwing InvalidCreditCard, UnacceptedCreditCard,
+    or ExpiredCreditCard. The frontend also checks the number format first (go-playground `credit_card`
+    rule on PlaceOrderPayload.CcNumber).
+  must_mention:
+    src/paymentservice/charge.js: found
+    InvalidCreditCard: found
+    UnacceptedCreditCard: found
+    ExpiredCreditCard: found
+  check_not_claimed:
+  - checkout validates the card number
+  run_error: null
+  answer: "The credit card validation logic is implemented in the `charge.js` file within the `src/paymentservice/`\
+    \ directory. Here's the breakdown:\n\n### **Validation Logic**\n- **File**: `src/paymentservice/charge.js`\n\
+    - **Function**: `charge(request)` (exported as the module's main function)\n\n### **Rejection Reasons**\n\
+    1. **Invalid Card Number**  \n   - **Trigger**: `cardValidator(cardNumber)` returns `valid: false`.\
+    \  \n   - **Error**: `InvalidCreditCard` (400 status code)  \n   - **Code**:  \n     ```javascript\n\
+    \     if (!valid) { throw new InvalidCreditCard(); }\n     ```\n\n2. **Unsupported Card Type**  \n\
+    \   - **Trigger**: Card type is not `visa` or `mastercard`.  \n   - **Error**: `UnacceptedCreditCard`\
+    \ with a message specifying the rejected type.  \n   - **Code**:  \n     ```javascript\n     if (!(cardType\
+    \ === 'visa' || cardType === 'mastercard')) { \n       throw new UnacceptedCreditCard(cardType); \n\
+    \     }\n     ```\n\n3. **Expired Card**  \n   - **Trigger**: Card's expiration date is earlier than\
+    \ the current date.  \n   - **Error**: `ExpiredCreditCard` with details about the card and expiration\
+    \ date.  \n   - **Code**:  \n     ```javascript\n     if ((currentYear * 12 + currentMonth) > (year\
+    \ * 12 + month)) { \n       throw new ExpiredCreditCard(cardNumber.replace('-', ''), month, year);\
+    \ \n     }\n     ```\n\n### **Validation Library**\nThe `simple-card-validator` library handles the\
+    \ initial regex-based checks for card number format and length."
+  suggested: correct
+  coverage: 4/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[blind first pass, 3 graders]'
+- key: ee849914fd
+  question_id: T1-04
+  question: Where does the cart service decide which storage backend to use, and what are the options?
+  expected: Startup.ConfigureServices picks Redis if REDIS_ADDR is set, else Spanner if SPANNER_PROJECT
+    or SPANNER_CONNECTION_STRING is set, else AlloyDB if ALLOYDB_PRIMARY_IP is set, else falls back to
+    RedisCartStore in local in memory mode.
+  must_mention:
+    src/cartservice/src/Startup.cs: found
+    RedisCartStore: missing
+    SpannerCartStore: missing
+    AlloyDBCartStore: found
+  check_not_claimed: []
+  run_error: null
+  answer: "The cart service determines its storage backend configuration in two key locations:\n\n1. **`src/cartservice/src/Startup.cs`**\
+    \  \n   - The `Startup` class registers the cart service and its dependencies.  \n   - The `cartservice.cartstore`\
+    \ property explicitly references `AlloyDBCartStore.cs`, indicating AlloyDB is a configured backend.\
+    \  \n   - This file likely contains logic to resolve the storage backend (e.g., via dependency injection\
+    \ or configuration).\n\n2. **`.github/release-cluster/frontend-ingress.yaml`**  \n   - The `defaultBackend`\
+    \ field specifies a fallback storage backend (possibly for Kubernetes routing).  \n   - While not\
+    \ directly controlling the cart service, it may influence default behavior in deployment contexts.\n\
+    \n### Available Storage Options\n- **AlloyDB** (explicitly implemented in `AlloyDBCartStore.cs`) \
+    \ \n- **Other backends** may exist via configuration (e.g., environment variables or settings files),\
+    \ but no additional options are visible in the graph.  \n\nFor precise implementation details, inspect\
+    \ `Startup.cs` and `AlloyDBCartStore.cs` for dependency resolution or factory patterns."
+  suggested: partial
+  coverage: 2/4 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[blind first pass, 3 graders] Names Startup.cs and AlloyDBCartStore but misses Redis and Spanner
+    and the selection order; wrongly brings in frontend-ingress defaultBackend.'
+- key: f7c01c145f
+  question_id: T4-01
+  question: Which services break if I rename the `quantity` field in the CartItem proto message?
+  expected: On the wire nothing breaks (protobuf uses field numbers). After regenerating stubs, source
+    code breaks in cartservice (C#), checkoutservice, frontend, and shippingservice (Go). The emailservice
+    Jinja template reads item.item.quantity and would fail or render blank at runtime, but that path is
+    dead (dummy mode). The loadgenerator posts an HTML form field named quantity to the frontend, which
+    is unaffected.
+  must_mention:
+    cartservice: missing
+    checkoutservice: found
+    frontend: found
+    shippingservice: found
+  check_not_claimed:
+  - recommendationservice is affected
+  - productcatalogservice is affected
+  - loadgenerator is affected
+  run_error: null
+  answer: "Renaming the `quantity` field in `CartItem` would break services that directly or indirectly\
+    \ depend on this field. Based on the graph analysis, the most critical impacted services are:\n\n\
+    ---\n\n### **1. `checkoutservice` (Primary Impact)**\n- **Files**:  \n  - `src/checkoutservice/genproto/demo.pb.go`\
+    \ (proto definition)  \n  - `src/checkoutservice/main.go` (implementation)  \n\n- **Key Functions/Services**:\
+    \  \n  - `AddItemRequest` / `ShipOrderRequest` (proto messages relying on `quantity`)  \n  - `getUserCart()`\
+    \ / `quoteShipping()` / `shipOrder()` / `prepOrderItems()` (functions processing cart items)  \n \
+    \ - `GetItems()` / `GetItem()` (methods accessing cart item data)  \n\n- **Why It Breaks**:  \n  -\
+    \ These functions and messages directly use `quantity` to calculate totals, manage inventory, and\
+    \ process orders. Renaming the field would break generated code and logic that assumes the field is\
+    \ named `quantity`.\n\n---\n\n### **2. `frontend` (Potential Indirect Impact)**\n- **Files**:  \n\
+    \  - `src/frontend/genproto/demo.pb.go` (proto definition)  \n\n- **Why It Matters**:  \n  - If the\
+    \ frontend uses `CartItem.quantity` in UI logic (e.g., displaying quantities), renaming it would require\
+    \ updates to frontend code. However, the graph does not explicitly show frontend dependencies on `quantity`.\n\
+    \n---\n\n### **3. `productcatalogservice` (Indirect Impact)**\n- **Files**:  \n  - `src/productcatalogservice/genproto/demo.pb.go`\
+    \ (proto definition)  \n\n- **Why It Matters**:  \n  - If the product catalog service interacts with\
+    \ `CartItem.quantity` (e.g., for inventory validation), renaming it would break compatibility. The\
+    \ graph does not explicitly confirm this, but it’s a possible indirect dependency.\n\n---\n\n### **4.\
+    \ `shippingservice` (Indirect Impact)**\n- **Files**:  \n  - `src/shippingservice/genproto/demo.pb.go`\
+    \ (proto definition)  \n\n- **Why It Matters**:  \n  - Shipping logic might depend on `quantity` for\
+    \ cost calculations. Again, the graph does not explicitly confirm this, but it’s a plausible indirect\
+    \ dependency.\n\n---\n\n### **Recommendation**\n- **Prioritize**: Fix `checkoutservice` dependencies\
+    \ first, as it has explicit ties to `quantity`.  \n- **Check**: Generated code in `checkoutservice/genproto/demo.pb.go`\
+    \ and `main.go` for hardcoded references to `quantity`.  \n- **Verify**: Use `graphify path \"CartItem.quantity\"\
+    \ \"checkoutservice\"` to find exact dependencies.  \n\nIf you’re unsure about indirect dependencies,\
+    \ run `graphify query \"services using CartItem.quantity\"` with a higher token budget to get full\
+    \ results."
+  suggested: partial
+  coverage: 3/4 automatic found, 0 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[blind first pass, 3 graders] Lists productcatalogservice among impacted services (check_not_claimed);
+    misses cartservice; frontend and shipping only hedged.'
