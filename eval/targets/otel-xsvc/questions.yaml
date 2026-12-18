@@ -1,0 +1,412 @@
+# Candidate cross-service (Tier 4) questions for the OpenTelemetry Demo: gRPC callers and servers,
+# multi-hop chains, cross-language impact of proto changes, links that look like gRPC but are not,
+# and Kafka or HTTP links.
+# Schema and grading rules: .claude/skills/eval-questions/SKILL.md
+# Ground truth was written and verified against the pinned commit BEFORE any arm ran, by reading
+# the target checkout only (no git history). Paths are relative to the target repo root. Line
+# numbers are for orientation; grading uses file and symbol.
+target:
+  repo: https://github.com/open-telemetry/opentelemetry-demo
+  commit: 0c6828312fa25c2562310b6771b91cf9c7e56d46
+  commit_date: 2026-12-17
+  local_dir: targets/otel-demo
+status: frozen v2.3 on 2026-12-17 without filtering (all questions kept); written without access to the tools under test; changes after this need a dated revised note
+written: 2026-12-17
+questions:
+- id: T4-01
+  tier: 4
+  question: I'm changing what the cart service's GetCart returns. Which code calls GetCart, from which
+    functions, and where is it served?
+  ground_truth:
+    summary: 'Served by the C# cart service in CartService.GetCart (mapped with MapGrpcService<CartService>
+      in Program.cs). Two services call it over gRPC: the Next.js frontend server, through CartGateway.getCart
+      in src/frontend/gateways/rpc/Cart.gateway.ts, which the /api/cart handler calls on GET (cart page)
+      and again on POST right after AddItem; and checkout, in getUserCart, which prepareOrderItemsAndShippingQuoteFromCart
+      calls at the start of PlaceOrder. Everything else (browser, mobile app, load generator, agent tools)
+      reaches carts only through the /api/cart HTTP route.'
+    must_mention:
+    - src/cart/src/services/CartService.cs:GetCart
+    - src/frontend/gateways/rpc/Cart.gateway.ts:getCart
+    - src/frontend/pages/api/cart.ts:handler
+    - src/checkout/main.go:getUserCart
+    nice_to_mention:
+    - the /api/cart POST branch calls CartGateway.addItem and then CartGateway.getCart to return the
+      updated cart
+    - the GET branch passes the sessionId query parameter as the user id and then calls ProductCatalogService.getProduct
+      for every item
+    - GetCart always uses the real Valkey store; only EmptyCart can switch to the badhost store
+    - src/cart/tests/CartServiceTests.cs builds its own CartServiceClient for tests
+    must_not_claim:
+    - the load generator or the agent tools call GetCart over gRPC
+    - the browser or the mobile app calls the cart service directly
+    - checkout never reads the cart over gRPC
+  graph_commit: null
+  why_hard: 'GetCart has callers in two languages, and the frontend wrapper is called twice from one handler
+    for two HTTP methods. Grepping getCart also finds the browser ApiGateway.getCart, the mobile app and
+    the agent tool get_cart, which look like callers but go through HTTP.'
+  verified_by: read src/frontend/gateways/rpc/Cart.gateway.ts lines 9 to 15; src/frontend/pages/api/cart.ts
+    lines 15 to 41; src/checkout/main.go lines 356 to 363 and 457 to 463; src/cart/src/services/CartService.cs
+    lines 48 to 72; src/cart/src/Program.cs line 124; git grep for GetCart and getCart outside generated
+    code (other hits are HTTP wrappers in src/frontend/gateways/Api.gateway.ts and src/react-native-app/gateways/Api.gateway.ts,
+    Cypress intercepts and Grafana panel titles); src/shared/tools.py and src/load-generator/locustfile.py
+    use /api/cart
+  revised: []
+- id: T4-02
+  tier: 4
+  question: I want to add filters to SearchProducts in the product catalog. Who calls it today, so I know
+    what I'd break?
+  ground_truth:
+    summary: 'Nobody in the running system. SearchProducts is declared in pb/demo.proto and implemented
+      by the Go product catalog (productCatalog.SearchProducts, which calls searchProductsFromDB), but no
+      service calls it: the frontend gateway only wraps ListProducts and GetProduct, the agent and MCP
+      tools use /api/products and /api/products/<id>, and recommendation calls ListProducts. The only
+      caller is the unit test in src/product-catalog/main_test.go. Changing it breaks no other service,
+      only the generated code would be regenerated.'
+    must_mention:
+    - src/product-catalog/main.go:SearchProducts
+    - no service calls SearchProducts; the only caller is src/product-catalog/main_test.go
+    nice_to_mention:
+    - src/frontend/gateways/rpc/ProductCatalog.gateway.ts wraps only listProducts and getProduct
+    - src/product-catalog/main.go:searchProductsFromDB does the SQL search
+    - the generated clients in src/frontend/protos/demo.ts and the Go genproto define a searchProducts
+      method that nothing invokes
+    must_not_claim:
+    - the frontend calls SearchProducts
+    - the agent or MCP tools call SearchProducts
+    - the recommendation service calls SearchProducts
+  graph_commit: null
+  why_hard: Generated clients in several languages define the method, so a graph built from generated
+    code shows callers that do not exist. The right answer is an absence that has to be confirmed by
+    checking every client wrapper.
+  verified_by: git grep -n -i 'searchproducts\|search_products' over the whole checkout excluding *.pb.go,
+    *.pb.cc, *.pb.h and */protos/demo.ts (hits only in pb/demo.proto, src/product-catalog/main.go lines
+    245 and 449 to 467, src/product-catalog/main_test.go line 100); read src/frontend/gateways/rpc/ProductCatalog.gateway.ts;
+    git grep -i search in src/frontend, src/shared, src/agent/src, src/mcp/src, src/load-generator and
+    src/react-native-app (no search calls)
+  revised: []
+- id: T4-03
+  tier: 4
+  question: What happens behind the 'You May Also Like' section on the product page? Trace it through
+    every service it touches.
+  ground_truth:
+    summary: 'The Recommendations component reads AdProvider, whose query calls ApiGateway.listRecommendations,
+      a browser GET to /api/recommendations with the product ids and session id. The Next.js handler calls
+      RecommendationsGateway.listRecommendations, a gRPC ListRecommendations call to the Java recommendation
+      service. RecommendationService.listRecommendations calls getProductList, which (unless recommendationCacheFailure
+      is on) calls fetchProductIds: a gRPC ListProducts call back to the Go product catalog with a 2000
+      ms deadline. It removes the requested ids, shuffles, and returns at most 5 product ids. The frontend
+      handler keeps the first 4 and, for each, calls ProductCatalogService.getProduct, which makes a GetProduct
+      gRPC call to product catalog and, when the selected currency is not USD, a Convert call to the C++
+      currency service.'
+    must_mention:
+    - src/frontend/providers/Ad.provider.tsx:AdProvider
+    - src/frontend/pages/api/recommendations.ts:handler
+    - src/frontend/gateways/rpc/Recommendations.gateway.ts:listRecommendations
+    - src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:listRecommendations
+    - src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:fetchProductIds
+      calls ListProducts on product catalog
+    - the frontend then calls GetProduct (and Convert when not USD) for each recommended id through src/frontend/services/ProductCatalog.service.ts:getProduct
+    nice_to_mention:
+    - src/product-catalog/main.go:ListProducts and src/product-catalog/main.go:GetProduct serve the catalog
+      calls
+    - MAX_RESPONSES is 5 in the recommendation service; the frontend slices to 4
+    - the product catalog stub is injected by @ImportGrpcClients in RecommendationApplication.java, targeting
+      PRODUCT_CATALOG_ADDR from application.yaml
+    - recommendation ignores the user id; only the product ids matter
+    - with recommendationCacheFailure on, getProductsFromLeakyCache is used instead
+    must_not_claim:
+    - the recommendation service calls GetProduct or returns full product details
+    - the browser calls the recommendation service directly
+    - the recommendation service is written in Python
+  graph_commit: null
+  why_hard: Four services in three languages, with a call that goes back into the catalog from Java and
+    a second fan out from the frontend after the recommendation reply; the browser side lives in a provider
+    named Ad.
+  verified_by: read src/frontend/components/Recommendations/Recommendations.tsx; src/frontend/providers/Ad.provider.tsx
+    lines 28 to 45; src/frontend/gateways/Api.gateway.ts lines 77 to 86; src/frontend/pages/api/recommendations.ts
+    lines 12 to 27; src/frontend/gateways/rpc/Recommendations.gateway.ts; src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java
+    lines 42, 57 to 154; RecommendationApplication.java line 14; src/recommendation/src/main/resources/application.yaml;
+    src/frontend/services/ProductCatalog.service.ts lines 10 to 37; src/product-catalog/main.go lines
+    369 and 388
+  revised: []
+- id: T4-04
+  tier: 4
+  question: A shopper has EUR selected and places an order. Where do the USD catalog prices get turned
+    into euros, and what currency is the card actually charged in? Walk me through it from the browser.
+  ground_truth:
+    summary: 'The browser does not convert anything for the order: CartDetail puts userCurrency (the selected
+      currency) into the PlaceOrderRequest, and ApiGateway.placeOrder POSTs it to /api/checkout. The handler
+      forwards it with CheckoutGateway.placeOrder (gRPC PlaceOrder) to checkout. In prepareOrderItemsAndShippingQuoteFromCart,
+      prepOrderItems calls GetProduct and then convertCurrency for each cart item, and the USD shipping
+      quote is also passed through convertCurrency; each is a gRPC Convert call to the C++ currency service
+      (CurrencyService::Convert). Checkout sums the total in EUR and chargeCard sends that EUR amount to
+      the Node payment service, which charges it as is with no conversion. Back in the frontend, the /api/checkout
+      handler fetches each product again with ProductCatalogService.getProduct, which calls Convert from
+      the frontend for display prices.'
+    must_mention:
+    - userCurrency set from the selected currency in src/frontend/components/Cart/CartDetail.tsx
+    - src/frontend/gateways/rpc/Checkout.gateway.ts:placeOrder
+    - src/checkout/main.go:prepOrderItems
+    - src/checkout/main.go:convertCurrency
+    - src/currency/src/server.cpp:Convert
+    - the card is charged in EUR (src/checkout/main.go:chargeCard sends the EUR total; src/payment/charge.js:charge
+      does no conversion)
+    nice_to_mention:
+    - src/frontend/pages/api/checkout.ts:handler converts product display prices again through ProductCatalogService.getProduct
+    - the shipping quote comes back in USD over HTTP and is converted in prepareOrderItemsAndShippingQuoteFromCart
+    - payment records the currency on the demo.payment.transactions counter (demo.payment.currency)
+    - src/frontend/providers/Cart.provider.tsx adds currencyCode as a query parameter
+    must_not_claim:
+    - the card is charged in USD
+    - the payment service converts the amount
+    - the frontend converts prices before sending the order to checkout
+  graph_commit: null
+  why_hard: Currency conversion happens in two different services (Go checkout and the Node frontend),
+    both calling the C++ currency service, and the payment side has no conversion at all, which is only
+    visible by reading what chargeCard sends and what charge.js does with it.
+  verified_by: read src/frontend/components/Cart/CartDetail.tsx lines 25 to 60; src/frontend/providers/Cart.provider.tsx
+    lines 80 to 82; src/frontend/gateways/Api.gateway.ts lines 56 to 63; src/frontend/pages/api/checkout.ts
+    lines 20 to 68; src/checkout/main.go lines 236, 246 to 256, 356 to 380, 472 to 501, 503 to 520; src/currency/src/server.cpp
+    lines 205 to 246; src/payment/charge.js lines 45 to 122; src/payment/index.js lines 12 to 23
+  revised: []
+- id: T4-05
+  tier: 4
+  question: We want to rename the GetAds RPC to ListAds in demo.proto. What code has to change in each
+    language, and what can stay as it is?
+  ground_truth:
+    summary: 'Besides pb/demo.proto, two hand written places: the Java server, where AdServiceImpl overrides
+      getAds from the generated AdServiceImplBase (generated at build time by the Gradle protobuf plugin
+      from the copied pb folder, so the @Override breaks until it is renamed), and the TypeScript client,
+      where AdGateway.listAds calls client.getAds, after regenerating src/frontend/protos/demo.ts. The checked
+      in Go and C++ generated code is regenerated but no hand written Go or C++ code changes. The functions
+      named get_ads in src/shared/tools.py and src/load-generator/locustfile.py stay as they are: they call
+      the frontend /api/data route over HTTP, and that route calls AdGateway.listAds.'
+    must_mention:
+    - pb/demo.proto
+    - src/ad/src/main/java/oteldemo/AdService.java:getAds
+    - src/frontend/gateways/rpc/Ad.gateway.ts:listAds
+    - src/frontend/protos/demo.ts is regenerated
+    - get_ads in src/shared/tools.py and src/load-generator/locustfile.py need no change because they
+      call /api/data over HTTP
+    nice_to_mention:
+    - src/ad/build.gradle applies com.google.protobuf and src/ad/Dockerfile copies pb into ./proto, so
+      Java stubs are not checked in
+    - src/frontend/pages/api/data.ts is the HTTP route behind ads; it calls AdGateway.listAds and needs
+      no change
+    - src/checkout/genproto/oteldemo/demo_grpc.pb.go, src/product-catalog/genproto/oteldemo/demo_grpc.pb.go
+      and src/currency/build/generated/proto/demo.grpc.pb.h contain AdService stubs and change on regeneration
+    - src/react-native-app/protos/demo.ts is only regenerated by ide-gen-proto.sh
+    must_not_claim:
+    - src/shared/tools.py:get_ads must change
+    - src/load-generator/locustfile.py:get_ads must change
+    - the /api/data route must be renamed
+    - hand written Go code in checkout must change
+  graph_commit: null
+  why_hard: The name get_ads appears in Python files that look like callers but only hit an HTTP route
+    with an unrelated name (/api/data), while the real client and server are a TypeScript wrapper and a
+    Java inner class whose stub is generated at build time.
+  verified_by: read src/ad/src/main/java/oteldemo/AdService.java lines 124 to 126 and 163 to 180; src/frontend/gateways/rpc/Ad.gateway.ts;
+    src/frontend/pages/api/data.ts; src/shared/tools.py lines 36 to 48 (GET /api/data); src/load-generator/locustfile.py
+    lines 160 to 168 (GET /api/data/); src/ad/build.gradle lines 6 and 78 to 83; src/ad/Dockerfile lines
+    16 and 18; git grep -i getads outside generated code (only pb/demo.proto, AdService.java, Ad.gateway.ts
+    and the Python get_ads names); grep -c GetAds in the checked in Go and C++ generated files
+  revised: []
+- id: T4-06
+  tier: 4
+  question: If I rename credit_card_number to card_number in the CreditCardInfo message, which services
+    break and where? Do any of them need regenerated code?
+  ground_truth:
+    summary: 'Payment (Node) has no generated code: index.js loads demo.proto at runtime with @grpc/proto-loader
+      (the Dockerfile copies pb/demo.proto into the image), so it picks up the new name, but charge.js destructures
+      request.creditCard.creditCardNumber, which becomes undefined, and number.substr then throws, so every
+      charge fails until charge.js changes. Checkout (Go) reads req.GetCreditCard().GetCreditCardNumber()
+      in PlaceOrder for the emitRawPii span attribute, so it stops compiling once its checked in demo.pb.go
+      is regenerated. The frontend (TypeScript) builds creditCard.creditCardNumber in CartDetail and CheckoutForm,
+      typed by the regenerated src/frontend/protos/demo.ts. Clients that post JSON to /api/checkout (load
+      generator people.json, the agent checkout tool, the telemetry tests, Cypress) still send creditCardNumber
+      and need updating too.'
+    must_mention:
+    - src/payment/charge.js:charge
+    - payment loads demo.proto at runtime with @grpc/proto-loader in src/payment/index.js, so it has no
+      generated code but fails at runtime
+    - src/checkout/main.go:PlaceOrder
+    - src/frontend/components/Cart/CartDetail.tsx:CartDetail
+    nice_to_mention:
+    - src/checkout/genproto/oteldemo/demo.pb.go and src/frontend/protos/demo.ts are regenerated
+    - checkout's chargeCard passes CreditCardInfo through without reading the number
+    - src/load-generator/people.json, test/telemetry/conftest.py, src/shared/tools.py and src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts
+      send creditCardNumber in JSON
+    - src/payment/Dockerfile copies pb/demo.proto into the image
+    must_not_claim:
+    - the payment service needs no code change because it reads the proto at runtime
+    - the payment service has checked in generated code that must be regenerated
+    - accounting or fraud-detection must change
+  graph_commit: null
+  why_hard: The service that is hit hardest has no generated code and no compile step that would catch
+    the rename; the field is reached through a camelCased name from a dynamically loaded proto. The Go
+    caller only reads the field in a feature flag branch.
+  verified_by: read src/payment/index.js lines 4 and 38 to 46 (protoLoader.loadSync('demo.proto')); src/payment/charge.js
+    lines 68 to 76 and 123 to 128; src/payment/Dockerfile line 22; src/checkout/main.go lines 200 to 206
+    and 503 to 520; src/frontend/components/Cart/CartDetail.tsx lines 36 and 49 to 54; git grep 'credit_card_number\|creditCardNumber\|CreditCardNumber'
+    outside generated code
+  revised: []
+- id: T4-07
+  tier: 4
+  question: Is it safe to rename zip_code to postal_code in the Address message? Protobuf field renames
+    are wire compatible, so I'm assuming only generated code changes.
+  ground_truth:
+    summary: 'No. Over binary protobuf (gRPC, and the Kafka OrderResult) the rename is wire compatible
+      because field number 5 stays. But checkout sends the address to the shipping service as JSON: quoteShipping
+      and shipOrder json.Marshal the generated pb.Address, whose Go struct tag becomes json:"postal_code".
+      The Rust shipping service does not use the proto at all; its hand written Address in shipping_types.rs
+      requires zip_code (alias zipCode), so both /get-quote and /ship-order reject the body and every PlaceOrder
+      fails at the shipping quote. Compile time breaks also appear in accounting (Consumer.cs reads order.ShippingAddress.ZipCode,
+      compiled from demo.proto at build) and the frontend (Shipping.gateway.ts and the checkout UI read address.zipCode).
+      The email template silently renders an empty zip.'
+    must_mention:
+    - binary protobuf over gRPC and Kafka is unaffected because the field number does not change
+    - src/checkout/main.go:quoteShipping sends pb.Address as JSON, so the key changes to postal_code
+    - src/shipping/src/shipping_service/shipping_types.rs:Address requires zip_code, so shipping rejects
+      the request and orders fail
+    - src/accounting/Consumer.cs:ProcessMessage
+    - src/frontend/gateways/http/Shipping.gateway.ts:transformAddress
+    nice_to_mention:
+    - src/checkout/main.go:shipOrder has the same problem
+    - the json tag comes from src/checkout/genproto/oteldemo/demo.pb.go (json:"zip_code,omitempty" today)
+    - src/email/views/confirmation.erb reads order.shipping_address.zip_code through OpenStruct and would
+      print nothing
+    - JSON clients of /api/checkout (src/load-generator/people.json, src/shared/tools.py, test/telemetry/conftest.py)
+      send zipCode
+    - the accounting zip_code column in src/postgresql/init.sql can keep its name
+    must_not_claim:
+    - only generated code needs to change
+    - the shipping service decodes the proto or uses generated code
+    - the rename breaks gRPC calls between checkout and the cart or payment services
+  graph_commit: null
+  why_hard: The question's premise is half right. The breaking link is not gRPC but JSON whose keys come
+    from Go struct tags generated from the proto, consumed by a Rust struct that duplicates the message
+    by hand, so no compiler and no proto import connects the two.
+  verified_by: read src/checkout/genproto/oteldemo/demo.pb.go lines 868 to 876 (Address struct tags);
+    src/checkout/main.go lines 415 to 455 (quoteShipping) and 552 to 592 (shipOrder); src/shipping/src/shipping_service/shipping_types.rs
+    lines 13 to 28 and 48 to 52; src/shipping/Cargo.toml and git ls-files src/shipping (no build.rs, no
+    proto); src/shipping/src/shipping_service.rs lines 29 to 30 and 68 to 72 (web::Json extractors);
+    src/accounting/Consumer.cs line 126 and src/accounting/Accounting.csproj line 27; src/frontend/gateways/http/Shipping.gateway.ts
+    lines 9 to 15; src/email/email_server.rb line 61 and src/email/views/confirmation.erb line 36; git
+    grep -i 'zip_\?code' outside generated code
+  revised: []
+- id: T4-08
+  tier: 4
+  question: The mobile app ships its own src/react-native-app/protos/demo.ts with CartServiceClient, CheckoutServiceClient
+    and the rest. When I add an item to the cart from the app, how does that reach the cart service?
+  ground_truth:
+    summary: 'Not over gRPC from the app. The React Native app imports only message types from src/react-native-app/protos/demo.ts
+      and never constructs a client. Cart.provider addItem calls ApiGateway.addCartItem, which uses utils/Request.ts
+      to POST JSON to <frontend proxy URL>/api/cart (getFrontendProxyURL: a saved setting, or http://localhost,
+      10.0.2.2 on the Android emulator, on EXPO_PUBLIC_FRONTEND_PROXY_PORT 8080). Envoy''s catch all route
+      sends it to the frontend, whose /api/cart POST handler calls CartGateway.addItem, the actual gRPC AddItem
+      call to CartService.AddItem in the C# cart service, then GetCart.'
+    must_mention:
+    - src/react-native-app/gateways/Api.gateway.ts:addCartItem
+    - HTTP POST to /api/cart through the frontend proxy (src/react-native-app/utils/Request.ts:request)
+    - src/frontend/pages/api/cart.ts:handler
+    - src/frontend/gateways/rpc/Cart.gateway.ts:addItem
+    - src/cart/src/services/CartService.cs:AddItem
+    nice_to_mention:
+    - src/react-native-app/utils/Settings.ts:getFrontendProxyURL and src/react-native-app/utils/Localhost.ts
+      pick the base URL
+    - src/frontend-proxy/envoy.tmpl.yaml routes prefix / to the frontend cluster
+    - the Api.gateway.ts header comment says it was copied from the web frontend
+    - src/react-native-app/protos/demo.ts is only regenerated by ide-gen-proto.sh
+    must_not_claim:
+    - the mobile app calls CartService over gRPC
+    - the mobile app talks to the cart service directly
+  graph_commit: null
+  why_hard: A generated gRPC client file sits inside the app and its types are imported in several places,
+    so an import based graph links the app straight to the cart service. Only reading the gateway shows
+    that it sends HTTP to the web frontend.
+  verified_by: read src/react-native-app/gateways/Api.gateway.ts lines 1 to 46; src/react-native-app/providers/Cart.provider.tsx
+    lines 62 to 66; src/react-native-app/utils/Request.ts lines 30 to 50; src/react-native-app/utils/Settings.ts;
+    src/react-native-app/utils/Localhost.ts; src/react-native-app/.env (EXPO_PUBLIC_FRONTEND_PROXY_PORT=8080);
+    git grep -i 'grpc\|ServiceClient' in src/react-native-app excluding src/react-native-app/protos/demo.ts and lock files
+    (no hits); git grep protos/demo in src/react-native-app (type imports only); src/frontend-proxy/envoy.tmpl.yaml
+    lines 100 to 101; src/frontend/pages/api/cart.ts lines 34 to 41; src/cart/src/services/CartService.cs
+    line 27
+  revised: []
+- id: T4-09
+  tier: 4
+  question: Something is placing a lot of orders. List every piece of code that can end up calling checkout's
+    PlaceOrder, directly or indirectly.
+  ground_truth:
+    summary: 'There is exactly one gRPC caller: CheckoutGateway.placeOrder in src/frontend/gateways/rpc/Checkout.gateway.ts,
+      called only from the POST branch of the frontend /api/checkout handler. Everything else posts JSON
+      to /api/checkout: the web UI (CartDetail onPlaceOrder, Cart.provider placeOrder, ApiGateway.placeOrder),
+      the load generator tasks checkout and checkout_multi, the agent tool checkout in src/shared/tools.py
+      (used by the agent and registered by the MCP server), the telemetry test warmup _drive_checkout, the
+      mobile app ApiGateway.placeOrder and the Cypress payment failure spec.'
+    must_mention:
+    - src/frontend/gateways/rpc/Checkout.gateway.ts:placeOrder is the only gRPC caller
+    - src/frontend/pages/api/checkout.ts:handler
+    - src/frontend/gateways/Api.gateway.ts:placeOrder
+    - src/load-generator/locustfile.py:checkout
+    - src/shared/tools.py:checkout
+    - test/telemetry/conftest.py:_drive_checkout
+    nice_to_mention:
+    - src/load-generator/locustfile.py:checkout_multi also posts to /api/checkout
+    - src/react-native-app/gateways/Api.gateway.ts:placeOrder
+    - src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts posts with cy.request
+    - src/mcp/src/mcp_server/astronomy_shop_mcp_server.py registers tools.checkout; src/agent/src/agents/agents.py
+      lists it in get_tool_list
+    must_not_claim:
+    - the load generator or the agent calls checkout over gRPC
+    - another backend service calls PlaceOrder
+  graph_commit: null
+  why_hard: The gRPC edge is a single wrapper, while the real traffic sources are HTTP clients in Python,
+    TypeScript and test code that only share a URL string.
+  verified_by: git grep -i 'placeorder\|place_order' outside generated code and src/checkout; git grep
+    'api/checkout'; read src/frontend/gateways/rpc/Checkout.gateway.ts; src/frontend/pages/api/checkout.ts
+    lines 20 to 28; src/frontend/gateways/Api.gateway.ts lines 56 to 63; src/load-generator/locustfile.py
+    lines 195 to 216; src/shared/tools.py lines 127 to 150; test/telemetry/conftest.py lines 216 to 237;
+    src/frontend/cypress/e2e/CheckoutPaymentFailure.cy.ts lines 26 to 34; src/mcp/src/mcp_server/astronomy_shop_mcp_server.py
+    line 26
+  revised: []
+- id: T4-10
+  tier: 4
+  question: I'd like to drop shipping_cost from OrderResult. Who downstream of checkout actually reads
+    that field?
+  ground_truth:
+    summary: 'Three consumers over three transports. Kafka: accounting''s ProcessMessage copies order.ShippingCost
+      currency, units and nanos into ShippingEntity (NOT NULL columns in src/postgresql/init.sql). gRPC
+      response: the frontend /api/checkout handler passes the order through and the order confirmation page
+      (pages/cart/checkout/[orderId]) shows shippingCost and adds it to the total. HTTP JSON: checkout''s
+      sendOrderConfirmation posts the OrderResult as JSON to the email service, whose confirmation.erb reads
+      order.shipping_cost.units, nanos and currency_code. Fraud detection also consumes the Kafka message
+      but its OrderMetrics only sums item costs, excluding shipping (only its unit test sets the field).'
+    must_mention:
+    - src/accounting/Consumer.cs:ProcessMessage
+    - src/frontend/pages/cart/checkout/[orderId]/index.tsx reads shippingCost
+    - src/email/views/confirmation.erb reads order.shipping_cost, sent as JSON by src/checkout/main.go:sendOrderConfirmation
+    - fraud-detection does not read shipping_cost
+    nice_to_mention:
+    - src/fraud-detection/src/main/java/frauddetection/OrderMetrics.java:record sums only items ('excluding
+      shipping')
+    - src/fraud-detection/src/test/java/frauddetection/OrderMetricsTest.java calls setShippingCost, and
+      the fraud-detection Dockerfile runs the tests, so that test would need editing
+    - without the field, Go's encoding/json omits shipping_cost, the template calls units on nil and the
+      email service errors; checkout only logs a warning and the order still succeeds
+    - the accounting shipping table columns shipping_cost_currency_code, shipping_cost_units and shipping_cost_nanos
+    must_not_claim:
+    - fraud-detection uses the shipping cost in its metrics
+    - the email service receives the OrderResult as protobuf or over gRPC
+    - only Kafka consumers read the field
+  graph_commit: null
+  why_hard: One message type travels over Kafka (binary protobuf), as a gRPC response, and as JSON to a
+    Ruby template that reads it by string keys, so the readers sit in four languages and no single search
+    on ShippingCost finds the Ruby or the frontend reader.
+  verified_by: read src/accounting/Consumer.cs lines 83 to 128; src/postgresql/init.sql lines 30 to 42;
+    src/fraud-detection/src/main/java/frauddetection/OrderMetrics.java lines 29 to 54; src/fraud-detection/src/test/java/frauddetection/OrderMetricsTest.java
+    line 39; src/fraud-detection/Dockerfile lines 12 to 20; src/frontend/pages/api/checkout.ts lines 50
+    to 68; src/frontend/pages/cart/checkout/[orderId]/index.tsx lines 21 to 40 and 101; src/checkout/main.go
+    lines 522 to 550; src/checkout/genproto/oteldemo/demo.pb.go line 1332 (json:"shipping_cost,omitempty");
+    src/email/email_server.rb lines 60 to 89; src/email/views/confirmation.erb line 35; git grep -i 'shippingCost\|shipping_cost'
+    outside generated code
+  revised: []
