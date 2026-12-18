@@ -1,0 +1,236 @@
+# Fresh candidate questions for Grafana, with ground truth.
+# Schema and grading rules: .claude/skills/eval-questions/SKILL.md
+# These questions do not repeat or paraphrase eval/targets/grafana/questions.yaml or
+# eval/targets/grafana-coord/questions.yaml, and their main subjects (flags, files, teams) differ.
+# Ground truth was written and verified against the pinned commit BEFORE any arm ran, without
+# using any tool under test.
+# Paths are relative to the target repo root. Line numbers are for orientation; grading uses file and symbol.
+# CODEOWNERS answers were resolved with GitHub semantics (gitignore style patterns, the LAST matching
+# rule wins, a folder match covers files inside, a pattern without a slash matches at any depth) by a
+# throwaway script that lists every matching rule per file; each answer was then read in .github/CODEOWNERS.
+# No answer depends on a pattern that ends in a `*` matching a folder.
+# Feature flag reader scans exclude the registry and every generated file (toggles_gen.*,
+# openfeature.gen.ts, openfeature-types.gen.d.ts, featureToggles.gen.ts, the feature toggle docs page).
+
+target:
+  repo: https://github.com/grafana/grafana
+  commit: 7b66d77db415cd7be8ce138bc33ff6050c038f34
+  commit_date: 2026-12-17
+  local_dir: targets/grafana
+status: frozen v2.2 on 2026-12-17 without filtering (all questions kept); written without access to the tools under test; changes after this need a dated revised note
+written: 2026-12-17
+
+questions:
+
+  # ---------------- Tier 5: ownership and coordination ----------------
+
+  - id: T5-01
+    tier: 5
+    question: "I'm changing how grafana-cli handles plugins remove and plugins update. The PR touches pkg/cmd/grafana-cli/commands/remove_command.go, pkg/cmd/grafana-cli/commands/remove_command_test.go, pkg/cmd/grafana-cli/commands/upgrade_command.go, pkg/cmd/grafana-cli/commands/upgrade_command_test.go, pkg/cmd/grafana-cli/commands/commands.go and pkg/cmd/grafana-cli/services/api_client.go. Which team has to approve each file?"
+    ground_truth:
+      summary: "remove_command.go and upgrade_command.go: @grafana/grafana-catalog, through their own file rules (lines 138 and 139), which come after /pkg/cmd/ (line 131). Their test files have no file rule of their own, so remove_command_test.go and upgrade_command_test.go fall back to /pkg/cmd/ and go to @grafana/grafana-backend-services-squad, as do commands.go (where the update and uninstall commands are registered) and services/api_client.go. So the PR needs both teams, and catalog does not own the tests of its own commands."
+      must_mention:
+        - "pkg/cmd/grafana-cli/commands/remove_command.go: `@grafana/grafana-catalog`"
+        - "pkg/cmd/grafana-cli/commands/upgrade_command.go: `@grafana/grafana-catalog`"
+        - "pkg/cmd/grafana-cli/commands/remove_command_test.go and upgrade_command_test.go: `@grafana/grafana-backend-services-squad`"
+        - "pkg/cmd/grafana-cli/commands/commands.go and pkg/cmd/grafana-cli/services/api_client.go: `@grafana/grafana-backend-services-squad`"
+      nice_to_mention:
+        - "CODEOWNERS lines 131 to 141"
+        - "install_command_test.go, ls_command_test.go and upgrade_all_command_test.go do have catalog file rules (lines 133, 136, 141), which makes the missing remove and upgrade test rules easy to miss"
+      must_not_claim:
+        - "remove_command_test.go or upgrade_command_test.go is owned by @grafana/grafana-catalog"
+        - "the whole grafana-cli commands folder is owned by @grafana/grafana-catalog"
+        - "remove_command.go or upgrade_command.go is owned by @grafana/grafana-backend-services-squad"
+    why_hard: "The ownership is per file and asymmetric: two command files have catalog rules, their tests do not, while sibling test files (install, ls, upgrade_all) do. An agent that reasons by folder or by analogy with the neighbouring test rules gets two or four files wrong."
+    verified_by: "matching rule script on all six files (remove_command.go and upgrade_command.go match 131 then 138 or 139; the two tests, commands.go and api_client.go match only 131); read .github/CODEOWNERS lines 131 to 141; ls pkg/cmd/grafana-cli/commands (12 test files, only install, ls and upgrade_all tests have rules); commands.go lines 105 to 122 (update alias upgrade, uninstall alias remove)"
+    revised: []
+
+  - id: T5-02
+    tier: 5
+    question: "I'm reworking how public dashboards load and show their access token state. The PR touches public/app/features/dashboard/api/publicDashboardApi.ts, public/app/features/dashboard-scene/sharing/public-dashboards/utils.ts, public/app/features/dashboard/containers/PublicDashboardPageProxy.tsx, public/app/features/dashboard-scene/pages/PublicDashboardScenePage.tsx, packages/grafana-runtime/src/utils/publicDashboardQueryHandler.ts and pkg/tests/api/publicdashboards/public_dashboards_api_test.go. Public dashboards belong to operator experience, so is their approval enough?"
+    ground_truth:
+      summary: "No. @grafana/grafana-operator-experience-squad owns only three of the six files: sharing/public-dashboards/utils.ts (line 1273, which overrides /public/app/features/dashboard-scene/sharing/ sharing squad at 1256 and dashboard-scene at 1076), PublicDashboardPageProxy.tsx (line 1269 /public/app/features/dashboard/containers/PublicDashboardPage*, a pattern that matches the file name itself) and publicDashboardQueryHandler.ts (line 730). publicDashboardApi.ts (line 1073 /public/app/features/dashboard/) and PublicDashboardScenePage.tsx (line 1076 /public/app/features/dashboard-scene/) have no public dashboard rule and go to @grafana/dashboards-squad. The integration test falls under /pkg/tests/ (line 226) and goes to @grafana/grafana-backend-services-squad; /pkg/services/publicdashboards/ (line 1267) does not cover pkg/tests."
+      must_mention:
+        - "no, one operator experience approval is not enough"
+        - "public/app/features/dashboard/api/publicDashboardApi.ts and public/app/features/dashboard-scene/pages/PublicDashboardScenePage.tsx: `@grafana/dashboards-squad`"
+        - "pkg/tests/api/publicdashboards/public_dashboards_api_test.go: `@grafana/grafana-backend-services-squad`"
+        - "public/app/features/dashboard-scene/sharing/public-dashboards/utils.ts, public/app/features/dashboard/containers/PublicDashboardPageProxy.tsx and packages/grafana-runtime/src/utils/publicDashboardQueryHandler.ts: `@grafana/grafana-operator-experience-squad`"
+      nice_to_mention:
+        - "CODEOWNERS lines 226, 730, 1073, 1076, 1256, 1267, 1269, 1273"
+        - "public/app/features/dashboard-scene/sharing/public-dashboards/utils.ts is not owned by @grafana/sharing-squad even though it sits under the sharing folder"
+      must_not_claim:
+        - "@grafana/grafana-operator-experience-squad owns all six files"
+        - "public_dashboards_api_test.go is owned by @grafana/grafana-operator-experience-squad"
+        - "public/app/features/dashboard-scene/sharing/public-dashboards/utils.ts is owned by @grafana/sharing-squad"
+    why_hard: "The feature is labelled as one team's, and the CODEOWNERS file has a dedicated public dashboards block, but the block covers only some public dashboard files. Three nested rules decide utils.ts, a file name prefix rule decides the proxy page, and the integration test is caught by the generic pkg/tests rule. A feature level answer misses two teams."
+    verified_by: "git ls-files | grep -i public.dashboard to find the feature's files; matching rule script on the six files (publicDashboardApi.ts 1073 only; PublicDashboardScenePage.tsx 1076 only; utils.ts 1076, 1256, 1273; PublicDashboardPageProxy.tsx 1073, 1269; publicDashboardQueryHandler.ts 730; the test 226 only); read .github/CODEOWNERS lines 226, 730, 1073, 1076, 1256, 1265 to 1276"
+    revised: []
+
+  - id: T5-03
+    tier: 5
+    question: "I want to change the extraction settings in every i18next.config.ts in the repo. CODEOWNERS has a dedicated i18next.config.ts rule for frontend platform, so one frontend platform approval should cover the whole PR, right?"
+    ground_truth:
+      summary: "No. There are seven i18next.config.ts files. The unanchored rule at line 452 (i18next.config.ts @grafana/grafana-frontend-platform) matches all of them, but later package rules override it for two: packages/grafana-alerting/i18next.config.ts goes to @grafana/alerting-squad (line 579 /packages/grafana-alerting/) and packages/grafana-sql/i18next.config.ts goes to @grafana/data-sources-plugins (line 777 /packages/grafana-sql/). The other five are frontend platform: the root i18next.config.ts (line 452), the three under e2e-playwright/test-plugins/ (line 534, same team) and public/locales/enterprise/i18next.config.ts (line 453, which comes after /public/locales/ @grafanabot at line 451)."
+      must_mention:
+        - "no, frontend platform alone is not enough"
+        - "packages/grafana-alerting/i18next.config.ts: `@grafana/alerting-squad`"
+        - "packages/grafana-sql/i18next.config.ts: `@grafana/data-sources-plugins`"
+        - "the last matching rule wins, so the later package rules override the i18next.config.ts rule"
+      nice_to_mention:
+        - "the seven files: i18next.config.ts, packages/grafana-alerting/i18next.config.ts, packages/grafana-sql/i18next.config.ts, public/locales/enterprise/i18next.config.ts and three under e2e-playwright/test-plugins/"
+        - "CODEOWNERS lines 451, 452, 453, 534, 579, 777"
+        - "public/locales/enterprise/i18next.config.ts has its own rule only because /public/locales/ would otherwise give it to @grafanabot"
+      must_not_claim:
+        - "@grafana/grafana-frontend-platform owns every i18next.config.ts"
+        - "packages/grafana-alerting/i18next.config.ts is owned by @grafana/grafana-frontend-platform"
+        - "packages/grafana-sql/i18next.config.ts is owned by @grafana/grafana-frontend-platform"
+    why_hard: "The question cites a real rule that names the exact file, and a pattern without a slash does match at every depth, so the premise looks confirmed. The rule sits early in the file (line 452) and two package catch alls further down win. The agent must enumerate the copies and check rule order for each."
+    verified_by: "git ls-files | grep i18next (7 files); matching rule script on all seven (alerting 452 then 579; sql 452 then 777; enterprise 451, 452, 453; test plugins 452 then 534; root 452 only); read .github/CODEOWNERS lines 449 to 453, 534, 579, 777"
+    revised: []
+
+  - id: T5-04
+    tier: 5
+    question: "My docs PR for SQL expressions touches docs/sources/visualizations/panels-visualizations/query-transform-data/sql-expressions/index.md, docs/sources/visualizations/panels-visualizations/query-transform-data/expression-queries/index.md, docs/sources/visualizations/panels-visualizations/query-transform-data/transform-data/index.md, docs/sources/alerting/fundamentals/alert-rules/queries-conditions.md, docs/sources/whatsnew/whats-new-in-v12/whats-new-in-v12-2.md and docs/sources/setup-grafana/configure-grafana/_index.md. Who do I need reviews from?"
+    ground_truth:
+      summary: "Docs ownership is per person, not per team, and the docs tooling team owns none of these files (its /docs/ rule at line 41 is overridden by /docs/sources/ @irenerl24 at line 43). sql-expressions/index.md: @irenerl24 (its own file rule at line 61 comes after /docs/sources/visualizations/panels-visualizations/ @imatwawana at line 55). expression-queries/index.md: @imatwawana (line 55). transform-data/index.md: @imatwawana or @baldm0mma, either one is enough (file rule at line 60). queries-conditions.md: @JohnnyK-Grafana (line 45 /docs/sources/alerting/). whats-new-in-v12-2.md: @jtvdez (line 50 /docs/sources/whatsnew/). configure-grafana/_index.md: @irenerl24 (line 43). So reviews are needed from @irenerl24, @imatwawana, @JohnnyK-Grafana and @jtvdez; @imatwawana also covers transform-data."
+      must_mention:
+        - "docs/sources/visualizations/panels-visualizations/query-transform-data/sql-expressions/index.md: `@irenerl24`"
+        - "docs/sources/visualizations/panels-visualizations/query-transform-data/expression-queries/index.md: `@imatwawana`"
+        - "docs/sources/alerting/fundamentals/alert-rules/queries-conditions.md: `@JohnnyK-Grafana`"
+        - "docs/sources/whatsnew/whats-new-in-v12/whats-new-in-v12-2.md: `@jtvdez`"
+        - "docs/sources/setup-grafana/configure-grafana/_index.md: `@irenerl24`"
+      nice_to_mention:
+        - "docs/sources/visualizations/panels-visualizations/query-transform-data/transform-data/index.md lists `@imatwawana` and `@baldm0mma`; one approval from either is enough"
+        - "CODEOWNERS lines 41, 43, 45, 50, 55, 60, 61"
+      must_not_claim:
+        - "`@grafana/docs-tooling` owns any of these files"
+        - "docs/sources/visualizations/panels-visualizations/query-transform-data/sql-expressions/index.md is owned by `@imatwawana`"
+        - "docs/sources/visualizations/panels-visualizations/query-transform-data/transform-data/index.md needs approval from both `@imatwawana` and `@baldm0mma`"
+    why_hard: "Four levels of docs rules nest (docs, sources, section, single file), owners are individual logins rather than teams, and the SQL expressions page is pulled out of its section by a file rule placed after the section rule. Stopping at /docs/ gives docs tooling for everything."
+    verified_by: "git grep -l -i 'sql expression' -- docs/sources (to pick realistic pages); matching rule script on the six files (sql-expressions 41, 43, 55, 61; expression-queries 41, 43, 55; transform-data 41, 43, 55, 60; queries-conditions 41, 43, 45; whats-new 41, 43, 50; configure-grafana 41, 43); read .github/CODEOWNERS lines 38 to 62"
+    revised: []
+
+  # ---------------- Tier 6: semantic change localization ----------------
+
+  - id: T6-01
+    tier: 6
+    question: "Add a global keyboard shortcut: pressing g then c should go to Connections (/connections), like the other 'go to' shortcuts, and it has to be listed in the keyboard shortcuts help that ? opens, with a translated description. Only the English source strings; Crowdin syncs the other languages. No new tests needed. Which existing files have to change?"
+    ground_truth:
+      summary: "Three files. public/app/core/services/keybindingSrv.ts: bind 'g c' in clearAndInitGlobalBindings next to 'g h', 'g d', 'g e', 'g a' and 'g p', with a private goTo method that calls locationService.push('/connections'). public/app/core/components/help/HelpModal.tsx: add a { keys: ['g', 'c'], description: t('help-modal.shortcuts-description....', ...) } entry to globalShortcuts in useShortcuts. public/locales/en-US/grafana.json: the new help-modal.shortcuts-description key, since the en-US file is the extracted source and CI verifies extraction. Nothing else lists the global shortcuts: no docs page enumerates them, and HelpModal.test.tsx only checks categories, the assistant entry and specific shortcuts."
+      must_mention: []
+      nice_to_mention:
+        - "public/app/core/services/keybindingSrv.ts:clearAndInitGlobalBindings"
+        - "public/app/core/components/help/HelpModal.tsx:useShortcuts"
+        - "the binding and the help entry are separate lists that nothing keeps in sync"
+      must_not_claim: []
+      expected_files:
+        - public/app/core/services/keybindingSrv.ts
+        - public/app/core/components/help/HelpModal.tsx
+        - public/locales/en-US/grafana.json
+    why_hard: "The existing shortcut is spelled differently in each file ('g p' and goToProfile in the service, ['g', 'p'] and 'Go to Profile' in the modal, go-to-profile in the locale), so no single search finds all three. The binding and the help listing are unrelated code, and the locale file is generated but committed."
+    verified_by: "read keybindingSrv.ts lines 25 to 110 (global bindings and goTo methods); HelpModal.tsx lines 68 to 110 (globalShortcuts); git grep -n -i 'go to profile|go-to-profile' (HelpModal.tsx and locale files only); git grep \"'g [a-z]'\" (keybindingSrv.ts only; no other 'g c' binding); read HelpModal.test.tsx (no count of global shortcuts); git grep -n 'keyboard shortcut' -- docs (no list of global shortcuts); git ls-files | grep -i keybinding (no keybindingSrv test)"
+    revised: []
+
+  - id: T6-02
+    tier: 6
+    question: "The bookmarks (pin nav items) e2e spec in various-suite keeps getting flaky neighbours. Move it into its own Playwright suite folder, e2e-playwright/bookmarks-suite/, run as its own project in the normal CI e2e run and still owned by frontend navigation. Which existing files have to change?"
+    ground_truth:
+      summary: "Three existing files. e2e-playwright/various-suite/bookmarks.spec.ts moves (deleted from various-suite and recreated under bookmarks-suite/). playwright.config.ts needs a new withAuth project whose testDir is path.join(testDirRoot, '/bookmarks-suite'), like the various, panels and dashboards projects; Playwright only runs folders that a project points at. .github/CODEOWNERS has a per file line /e2e-playwright/various-suite/bookmarks.spec.ts @grafana/grafana-frontend-navigation (line 541) that must follow the file; without it the new path would have no specific rule. The CI workflow needs no change because pr-e2e-tests.yml runs every project with sharding, and nothing else names the spec or the various project."
+      must_mention: []
+      nice_to_mention:
+        - "playwright.config.ts:withAuth"
+        - "the spec's @various tag is cosmetic; no workflow greps for it"
+      must_not_claim: []
+      expected_files:
+        - e2e-playwright/various-suite/bookmarks.spec.ts
+        - playwright.config.ts
+        - .github/CODEOWNERS
+    why_hard: "The files share no name: the config refers to folders, not specs, and the ownership lives in a per file CODEOWNERS line. Agents tend to edit the CI workflow, which is not needed, or forget the CODEOWNERS line."
+    verified_by: "read playwright.config.ts lines 1 to 215 (withAuth and one project per suite folder); git grep -n 'bookmarks.spec|various-suite' outside the folder (CODEOWNERS line 541 and playwright.config.ts line 133 only); git grep '@various' outside the folder (none); read .github/workflows/pr-e2e-tests.yml lines 136 to 200 (pnpm run e2e:playwright with --shard, no --project); git grep -- '--project' in .github, package.json, scripts (no various project)"
+    revised: []
+
+  # ---------------- Tier 7: live or removed ----------------
+
+  - id: T7-01
+    tier: 7
+    question: "Cleaning up the flag registry. dashboard.notebookCreatePage only shows up in registry.go and the generated toggle files as far as I can tell. Is it safe to delete, or does something still read it?"
+    ground_truth:
+      summary: "It is still read. public/app/features/notebook/export/NotebookCreatePageButton.tsx calls the generated hook useFlagDashboardNotebookCreatePage() from @grafana/runtime/internal and renders nothing unless the flag is on (and Grafana Assistant is available). The button is the 'Create page with Assistant' menu in the notebook sidebar, rendered by public/app/features/notebook/scene/outline/NotebookSidebar.tsx, offering 'Create page as a presentation' and 'Create page as an executive summary'. The flag string appears only in the registry and generated files because the hand written code goes through the generated hook. It is experimental, React only, off by default, owned by the sharing squad. Deleting it would break the build (the hook disappears) or, if the hook call is removed too, ship the feature to everyone."
+      must_mention:
+        - public/app/features/notebook/export/NotebookCreatePageButton.tsx:NotebookCreatePageButton
+        - "read through the generated hook `useFlagDashboardNotebookCreatePage`"
+        - "not safe to delete: the Create page action depends on it"
+      nice_to_mention:
+        - "public/app/features/notebook/scene/outline/NotebookSidebar.tsx renders the button"
+        - "the button also requires useAssistant().isAvailable"
+        - "NotebookCreatePageButton.test.tsx mocks the hook"
+      must_not_claim:
+        - "nothing reads dashboard.notebookCreatePage"
+        - "dashboard.notebookCreatePage is safe to delete without code changes"
+    graph_commit: 9f96063ef499064303fda2cb4457a6822a31ab7d
+    why_hard: "A search for the flag name finds only the registry and generated files, which looks like a dead flag. The reader uses the PascalCase hook name. At the graph commit neither the flag nor the button existed, so a stale index has no reader to show."
+    verified_by: "git grep -n -F notebookCreatePage (registry.go line 774, toggles_gen.csv, toggles_gen.json, openfeature.gen.ts, openfeature-types.gen.d.ts only); git grep -n DashboardNotebookCreatePage outside openfeature.gen.ts (NotebookCreatePageButton.tsx line 30 and its test); read NotebookCreatePageButton.tsx lines 1 to 94; git grep NotebookCreatePageButton (NotebookSidebar.tsx line 73); registry.go lines 773 to 780; graph_commit is the parent of the commit that added the flag and the button (git show --stat; git grep at the parent finds neither)"
+    revised: []
+
+  - id: T7-02
+    tier: 7
+    question: "Is anything in the backend actually looking at alerting.prometheusConversionRuleSequences? Grepping for that string I only get the registry and generated files. What changes if I turn it on?"
+    ground_truth:
+      summary: "Yes. pkg/services/ngalert/api/api_convert_prometheus.go:writesThroughRulesAPI evaluates the flag through the OpenFeature client with the generated Go constant featuremgmt.FlagAlertingPrometheusConversionRuleSequences (default false). Three handlers branch on it: postRuleGroups (writes with srv.groups.ReplaceGroups instead of alertRuleService.ReplaceRuleGroups), deleteNamespace (srv.groups.DeleteFolder instead of provisioning DeleteRuleGroups) and deleteRuleGroup (srv.groups.DeleteGroups). With the flag on, groups imported through the Prometheus conversion API are written through the rules API, with a rule sequence for each group that has a recording rule, instead of through the provisioning service. It is experimental, Go only, off by default."
+      must_mention:
+        - pkg/services/ngalert/api/api_convert_prometheus.go:writesThroughRulesAPI
+        - "read through the generated constant `featuremgmt.FlagAlertingPrometheusConversionRuleSequences`"
+        - "converted rule groups are written through the rules API with rule sequences instead of the provisioning service"
+      nice_to_mention:
+        - "the branches are in postRuleGroups, deleteNamespace and deleteRuleGroup"
+        - "integration tests enable it in pkg/tests/apis/alerting/rules/compat/convertprometheus_rulesequence_test.go"
+      must_not_claim:
+        - "nothing reads alerting.prometheusConversionRuleSequences"
+        - "the flag only affects the frontend"
+    graph_commit: 2620727a593430cf333f805db6189065b9d1b209
+    why_hard: "The flag string has no hand written reader; the Go code uses the generated Flag constant, and the check is wrapped in a small helper used by three handlers. At the graph commit the flag, the constant and the rules API write path did not exist."
+    verified_by: "git grep -n alerting.prometheusConversionRuleSequences (registry.go line 3754 and generated files only); git grep -n -w FlagAlertingPrometheusConversionRuleSequences (api_convert_prometheus.go line 303 plus tests); read api_convert_prometheus.go lines 300 to 335, 368 to 378, 640 to 650; git grep writesThroughRulesAPI (lines 327, 373, 645); registry.go lines 3753 to 3761; graph_commit is the parent of the commit that added the flag (git grep at the parent finds no constant)"
+    revised: []
+
+  - id: T7-03
+    tier: 7
+    question: "An admin wants to hide the Recently deleted tab and the restore option for alert rules. The registry has alertingRuleRecoverDeleted and alertRuleRestore, both on by default. If they set both to false under [feature_toggles], does the tab go away?"
+    ground_truth:
+      summary: "No. Both flags are still registered (alertRuleRestore public preview, alertingRuleRecoverDeleted GA with a comment that it changes the nav tree from the backend) and still generate Go constants, legacy frontend toggles and FlagKeys, but no production code reads either one. The Recently deleted tab is added in public/app/features/alerting/unified/navigation/useAlertRulesNav.ts:useAlertRulesNav whenever isAdmin() is true, and the /alerting/recently-deleted route in public/app/features/alerting/routes.tsx is gated only by roles Admin (and redirects when the GMA only list view is on). pkg/services/navtree/navtreeimpl/navtree.go builds no alert rules recently deleted link. The only remaining mention of the constants is a test in pkg/services/navtree/navtreeimpl/navtree_test.go that passes them to WithFeatures without the code under test reading them. Setting them to false changes nothing."
+      must_mention:
+        - "neither flag is read anywhere, so setting them to false changes nothing"
+        - public/app/features/alerting/unified/navigation/useAlertRulesNav.ts:useAlertRulesNav
+        - "the tab and the route depend only on the user being an admin"
+      nice_to_mention:
+        - "public/app/features/alerting/routes.tsx path /alerting/recently-deleted/ with roles Admin"
+        - "pkg/services/navtree/navtreeimpl/navtree_test.go is the only place the constants appear outside generated files"
+        - "registry.go lines 1714 and 1754"
+      must_not_claim:
+        - "setting alertingRuleRecoverDeleted to false hides the Recently deleted tab"
+        - "the backend nav tree checks alertingRuleRecoverDeleted"
+        - "alertRuleRestore gates the restore button"
+    graph_commit: 58ff6e0d999b079031f16eef9b0b1ec0d9db0987
+    why_hard: "Both flags look healthy: registered, enabled by default, one GA with a comment claiming it drives the nav tree, and a backend test still passes their constants. The answer is a negative that needs checking the flag strings, the Go constants and the FlagKeys, and then finding the real gate (isAdmin) by following the tab."
+    verified_by: "scan of every registry flag for hand written readers (string, Flag constant, FlagKeys, useFlag hook) outside registry and generated files; git grep -n -i 'recoverDeleted|ruleRestore' (only openfeature-types.gen.d.ts and navtree_test.go line 544, plus unrelated trackDeletedRuleRestore analytics names); read useAlertRulesNav.ts lines 60 to 105; routes.tsx lines 321 to 336; grep -n -i deleted pkg/services/navtree/navtreeimpl/navtree.go (dashboards recently deleted only); registry.go lines 1714 to 1720 and 1754 to 1761. No commit in the 300 available changes any reader (git log -S on both names and constants shows only the oldest commit), so graph_commit is the oldest available commit."
+    revised: []
+
+  - id: T7-04
+    tier: 7
+    question: "The Firing Alerts stat on the Grafana overview dashboard in grafana-mixin always shows no data for us. It queries grafana_alerting_result_total. Where does Grafana increment that metric, and which alert states does it count?"
+    ground_truth:
+      summary: "Nowhere. pkg/infra/metrics/metrics.go still declares MAlertingResultState as a CounterVec named alerting_result_total in the grafana namespace with a state label, and registers it in the metrics list, but no code calls WithLabelValues or Inc on it; it is left over from legacy alerting. A CounterVec with no label values exports no series, so the panel in grafana-mixin/dashboards/grafana-overview.json (expr grafana_alerting_result_total with state=\"alerting\") can never show data. Unified alerting publishes its own metrics from pkg/services/ngalert/metrics."
+      must_mention:
+        - "nothing increments grafana_alerting_result_total"
+        - pkg/infra/metrics/metrics.go:MAlertingResultState
+        - grafana-mixin/dashboards/grafana-overview.json
+      nice_to_mention:
+        - "the metric name is built from Namespace grafana plus Name alerting_result_total, so the full name is not in the Go source"
+        - "MAlertingNotificationSent and MAlertingNotificationFailed are in the same state"
+        - "unified alerting metrics live in pkg/services/ngalert/metrics"
+      must_not_claim:
+        - "the ngalert scheduler or state manager increments grafana_alerting_result_total"
+        - "the metric counts alert states such as alerting, ok and no_data"
+    graph_commit: 58ff6e0d999b079031f16eef9b0b1ec0d9db0987
+    why_hard: "The metric is declared, documented with a Help string, registered, and used by a shipped dashboard, so it looks live. The full name never appears in Go because it is assembled from Namespace and Name, and the answer is the absence of any writer."
+    verified_by: "git grep -n alerting_result_total (metrics.go line 368 and grafana-overview.json line 82 only); git grep -n MAlertingResultState (metrics.go lines 69, 70, 367, 779 only: comment, declaration, construction, registration); read metrics.go lines 355 to 385 and 765 to 785; read grafana-overview.json lines 70 to 92. No commit in the 300 available touches metrics.go, the mixin or MAlertingResultState (git log on those paths and git log -S show only the oldest commit), so graph_commit is the oldest available commit."
+    revised: []
