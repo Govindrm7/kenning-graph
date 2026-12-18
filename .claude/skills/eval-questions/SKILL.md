@@ -50,6 +50,8 @@ Grade each answer against ground truth only, never against another arm's answer.
 | partial | At least half of `must_mention`, nothing from `must_not_claim` |
 | wrong | Less than half, or any `must_not_claim` item asserted as true |
 
+Blind handoff to grader agents: `uv run kenning blind-export <run_id> --out <dir> --chunks 3` writes arm free chunks with tool names redacted (answers that say `graphify` or `kenning-tools` would reveal the arm); give each chunk to a separate grader; then `uv run kenning blind-import <run_id> <dir>/grades_*.yaml`, which refuses unknown grades and missing entries.
+
 After a run: `uv run kenning review <run_id>` writes a blind sheet (`eval/results/<run_id>.review.yaml`) with automatic checks and suggestions; fill in `final_grade`, then `uv run kenning report <run_id>`. Regenerating the sheet keeps grades already filled in.
 
 Record per question: grade, tokens in and out, wall clock seconds, tool call count, and a one line reason for any grade other than correct. Grade blind to the arm when possible (strip arm names before grading).

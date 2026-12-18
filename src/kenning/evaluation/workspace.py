@@ -33,6 +33,7 @@ class Arm:
     description: str
     uses_graphify: bool
     allowed_tools: tuple[str, ...]
+    uses_kenning: bool = False
 
 
 READ_ONLY_TOOLS = (
@@ -68,7 +69,42 @@ ARMS: dict[str, Arm] = {
         uses_graphify=True,
         allowed_tools=(*READ_ONLY_TOOLS, "Bash(graphify *)"),
     ),
+    "arm3": Arm(
+        name="arm3",
+        description="Arm 1 plus kenning-tools (owners, usages); no Graphify",
+        uses_graphify=False,
+        allowed_tools=(*READ_ONLY_TOOLS, "Bash(kenning-tools *)"),
+        uses_kenning=True,
+    ),
 }
+
+KENNING_MARKER = "## kenning-tools"
+# Appended to the workspace CLAUDE.md, the same delivery Graphify uses for Arm 2. Short on
+# purpose: what each command answers, when to use it, and that normal search still applies.
+KENNING_INSTRUCTIONS = f"""
+
+{KENNING_MARKER}
+
+This checkout has a read only helper, `kenning-tools`, for two questions plain search answers
+poorly. Grep and file reads work as usual; use them to confirm details.
+
+- `kenning-tools owners <path> [<path> ...]`: owning teams per GitHub CODEOWNERS (the last
+  matching rule wins), the line that decides, the earlier rules it overrides, and a note when
+  the rules are ambiguous. Use it instead of resolving CODEOWNERS by hand.
+- `kenning-tools usages <name>`: every file that mentions an exact name, plus readers that use
+  an alias defined in generated code (for example a constant or hook generated for a flag),
+  grouped as hand-written code, tests, generated, config, docs and history, with a verdict:
+  LIVE, NOT IN CODE, or RESIDUAL. Treat the verdict as a lead, not proof: it is a text search,
+  so confirm by reading the code before you conclude something is unused or removed.
+
+- `kenning-tools rpc <Service | Service.Method | Method | --list>`: gRPC links across services
+  from the .proto files: where each rpc is served (file and line) and every call site with its
+  enclosing function, in any language; also clients that are constructed but never called.
+
+Whatever the tools say, when a question names specific files, views, components or functions,
+open them and base your answer on what that code does now. A tool verdict alone is not an
+answer; cite the code you read.
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +183,15 @@ def preflight(workspace: Workspace) -> None:
         raise WorkspaceError(f"{workspace.arm.name}: Graphify graph or project install missing")
     if not workspace.arm.uses_graphify and (has_graph or has_skill):
         raise WorkspaceError(f"{workspace.arm.name}: Graphify present in a baseline workspace")
+    claude_md = path / "CLAUDE.md"
+    has_kenning = claude_md.exists() and KENNING_MARKER in claude_md.read_text(errors="ignore")
+    if workspace.arm.uses_kenning:
+        if not has_kenning:
+            raise WorkspaceError(f"{workspace.arm.name}: kenning-tools instructions missing")
+        if shutil.which("kenning-tools") is None:
+            raise WorkspaceError(f"{workspace.arm.name}: kenning-tools is not on PATH")
+    elif has_kenning:
+        raise WorkspaceError(f"{workspace.arm.name}: kenning-tools present in another arm")
 
 
 def build_workspace(
@@ -189,6 +234,9 @@ def build_workspace(
             if original_root:
                 _assert_no_path_leak(out, Path(original_root))
             _run(["graphify", "install", "--project"], cwd=dest)
+        if arm.uses_kenning:
+            with (dest / "CLAUDE.md").open("a", encoding="utf-8") as handle:
+                handle.write(KENNING_INSTRUCTIONS)
         workspace = Workspace(path=dest, arm=arm)
         preflight(workspace)
     except Exception:

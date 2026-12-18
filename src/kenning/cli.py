@@ -8,6 +8,8 @@ Commands:
   stats         summarize a Graphify graph.json
   run           run eval arms (needs --confirm-spend unless --dry-run)
   review        write or refresh the blind review sheet for a run
+  blind-export  split a review sheet into arm free, redacted chunks for graders
+  blind-import  merge graders' files back into the review sheet
   report        print and save the tier by arm report for a run
   audit         sample edges for a hand precision check, or summarize a finished audit
 """
@@ -24,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from kenning import __version__, edge_audit, graph_stats, targets
+from kenning.evaluation import blind
 from kenning.evaluation.grading import build_review_entries, load_final_grades, write_review_sheet
 from kenning.evaluation.questions import (
     QuestionError,
@@ -196,6 +199,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         prompt_version=PROMPT_VERSION,
         max_budget_usd=args.budget,
         suite=suite.name,
+        backend=args.backend,
     )
     if not args.dry_run:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -309,6 +313,22 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_blind_export(args: argparse.Namespace) -> int:
+    _, review, _, _ = _run_files(args.run_id)
+    if not review.exists():
+        raise SystemExit(f"no review sheet at {review}; run: kenning review {args.run_id}")
+    for path in blind.export_chunks(review, args.out, args.chunks):
+        print(f"wrote {path}")
+    return 0
+
+
+def cmd_blind_import(args: argparse.Namespace) -> int:
+    _, review, _, _ = _run_files(args.run_id)
+    count = blind.import_grades(review, list(args.grades), args.label)
+    print(f"imported {count} grades into {review}")
+    return 0
+
+
 def cmd_audit_sample(args: argparse.Namespace) -> int:
     suite = _suite(args)
     graph = json.loads(args.graph.read_text(encoding="utf-8"))
@@ -365,6 +385,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--dry-run", action="store_true", help="build workspaces, call nothing")
     run.add_argument("--confirm-spend", action="store_true", help="allow paid agent calls")
     run.add_argument("--keep-workspaces", action="store_true")
+    run.add_argument(
+        "--backend",
+        choices=("anthropic", "ollama"),
+        default="anthropic",
+        help="ollama: local model server at localhost:11434 (use --model qwen3:8b)",
+    )
     run.set_defaults(func=cmd_run)
 
     audit = sub.add_parser("audit", help="edge precision audit").add_subparsers(
@@ -381,6 +407,17 @@ def build_parser() -> argparse.ArgumentParser:
     summary = audit.add_parser("summary", help="precision from a filled in audit sheet")
     summary.add_argument("sheet", type=Path)
     summary.set_defaults(func=cmd_audit_summary)
+
+    exp = sub.add_parser("blind-export", help="arm free, redacted chunks for blind graders")
+    exp.add_argument("run_id")
+    exp.add_argument("--out", type=Path, required=True)
+    exp.add_argument("--chunks", type=int, default=3)
+    exp.set_defaults(func=cmd_blind_export)
+    imp = sub.add_parser("blind-import", help="merge blind graders' files into the review sheet")
+    imp.add_argument("run_id")
+    imp.add_argument("grades", type=Path, nargs="+")
+    imp.add_argument("--label", default="first pass, blind grader")
+    imp.set_defaults(func=cmd_blind_import)
 
     for name, func, text in (
         ("review", cmd_review, "write the blind review sheet"),

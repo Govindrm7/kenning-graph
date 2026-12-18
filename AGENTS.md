@@ -46,6 +46,8 @@ For larger decisions use the `design-review` skill; it walks this process and pr
 | Plan an eval run (free) | `uv run kenning --suite <suite> run --dry-run` |
 | Run the eval (uses the owner's subscription; owner approval) | `uv run kenning --suite <suite> run --confirm-spend` |
 | Blind review sheet, then report | `uv run kenning review <run_id>` then `uv run kenning report <run_id>` |
+| Agent tools (run inside a repo checkout) | `kenning-tools owners <path>...`, `kenning-tools usages <name>`, `kenning-tools rpc <query>` |
+| Run on a local model (Ollama) | `uv run kenning --suite <suite> run --backend ollama --model qwen3:8b --confirm-spend` |
 
 Suites live in `eval/targets/<suite>/questions.yaml`; `--suite` defaults to `online-boutique`.
 
@@ -62,10 +64,12 @@ PLAN.md                the plan, phases, kill rules, progress log
 src/kenning/
   cli.py               the `kenning` command
   graph_stats.py       Graphify graph summary
+  ownership.py         CODEOWNERS resolution with explanations and ambiguity flags
+  agent_tools.py       `kenning-tools` (owners, usages): what Arm 3 agents can call
   paths.py             repo locations; eval workspaces live OUTSIDE the repo
   targets.py           fetch targets, build Graphify graphs (also at older commits)
   evaluation/          questions, workspaces, runner, grading, report
-  extractors/          Phase 2 boundary extractors (empty until Phase 0 is done)
+  extractors/grpc.py   gRPC boundary extractor (proto services, servers, call sites)
   precision/           Phase 3 SCIP/LSP resolver (empty until Phase 2 is done)
 tests/                 pytest suite; a fake `claude` lets runs be tested for free
 eval/

@@ -191,3 +191,43 @@ def test_tier6_prompt_asks_for_a_file_list() -> None:
 def _question_for_prompt() -> Question:
 
     return Question("T1-01", 1, "Where?", GroundTruth("s", ("x",), (), ()), "w", "v", ())
+
+
+def test_bash_program_is_recorded() -> None:
+    from kenning.evaluation.runner import bash_program
+
+    assert bash_program({"command": "kenning-tools usages foo"}) == "kenning-tools"
+    assert bash_program({"command": "GRAPHIFY_X=1 graphify callers Foo"}) == "graphify"
+    assert bash_program({"command": "/usr/bin/rg -n x ."}) == "rg"
+    assert bash_program({}) == "unknown"
+    stream = [
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "name": "Bash",
+                            "input": {"command": "kenning-tools owners a"},
+                        },
+                        {"type": "tool_use", "name": "Bash", "input": {"command": "rg -n b"}},
+                    ]
+                },
+            }
+        ),
+        json.dumps({"type": "result", "subtype": "success", "result": "x"}),
+    ]
+    assert parse_stream(stream).bash_programs == {"kenning-tools": 1, "rg": 1}
+
+
+def test_backend_env_maps_every_model_role_to_the_local_model() -> None:
+    from kenning.evaluation.runner import backend_env
+
+    assert backend_env("anthropic", "m") == {}
+    env = backend_env("ollama", "qwen3:8b")
+    assert env["ANTHROPIC_BASE_URL"] == "http://localhost:11434"
+    roles = ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL")
+    assert all(env[k] == "qwen3:8b" for k in roles)
+    with pytest.raises(ValueError):
+        backend_env("other", "m")

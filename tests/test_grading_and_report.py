@@ -156,3 +156,13 @@ def test_file_list_section_is_scored_when_present() -> None:
     known = frozenset({"pkg/a/context.go", "pkg/a/x.go", "pkg/b/y.go"})
     score = score_files(("pkg/a/x.go", "pkg/b/y.go"), answer, known)
     assert (score.cited, score.hits, score.f1) == (2, 2, 1.0)  # context.go is not counted
+
+
+def test_optional_files_are_neither_rewarded_nor_penalized() -> None:
+    from kenning.evaluation.grading import score_files
+
+    answer = "FILES TO CHANGE:\npkg/a.go\napp/protos/demo.ts\n"
+    known = frozenset({"pkg/a.go", "app/protos/demo.ts"})
+    assert score_files(("pkg/a.go",), answer, known).precision == pytest.approx(0.5)
+    with_optional = score_files(("pkg/a.go",), answer, known, ("app/protos/demo.ts",))
+    assert (with_optional.cited, with_optional.f1) == (1, 1.0)

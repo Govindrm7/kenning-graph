@@ -146,6 +146,12 @@ def test_expected_files_are_verified(target_repo: tuple[Path, str]) -> None:
         ("public/app/core/utils.ts and apps/x/y.cue", ["public/app/core/utils.ts", "apps/x/y.cue"]),
         ("visit https://example.com/a/b.js now", []),
         ("item.item.quantity and /cart/checkout", []),
+        ("edit src/checkout/Dockerfile and go", ["src/checkout/Dockerfile"]),
+        (
+            "src/frontend/pages/product/[productId]/index.tsx",
+            ["src/frontend/pages/product/[productId]/index.tsx"],
+        ),
+        ("src/a/Dockerfile.dev is not the same file", ["src/a/Dockerfile.dev"]),
     ],
 )
 def test_path_ref_is_layout_agnostic(text: str, paths: list[str]) -> None:

@@ -10,6 +10,7 @@ dependencies = ["pyyaml>=6.0"]
 
 [project.scripts]
 kenning = "kenning.cli:main"
+kenning-tools = "kenning.agent_tools:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13", "types-PyYAML"]

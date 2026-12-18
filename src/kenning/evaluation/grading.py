@@ -143,10 +143,13 @@ def files_section(answer: str) -> str:
 
 
 def score_files(
-    expected: tuple[str, ...], answer: str, known_files: frozenset[str] | None = None
+    expected: tuple[str, ...],
+    answer: str,
+    known_files: frozenset[str] | None = None,
+    optional: tuple[str, ...] = (),
 ) -> FileScore:
-    root_expected = tuple(f for f in expected if "/" not in f)
-    cited = cited_files(files_section(answer), known_files, root_expected)
+    root_expected = tuple(f for f in expected + optional if "/" not in f)
+    cited = cited_files(files_section(answer), known_files, root_expected) - set(optional)
     return FileScore(expected=len(set(expected)), cited=len(cited), hits=len(cited & set(expected)))
 
 
@@ -178,7 +181,7 @@ def auto_grade(
         suggested = "wrong"
     files = None
     if gt.expected_files:
-        files = score_files(gt.expected_files, answer, known_files)
+        files = score_files(gt.expected_files, answer, known_files, gt.optional_files)
         suggested = _worse(suggested, _grade_from_f1(files.f1)) if answer.strip() else "wrong"
     needs_review = manual > 0 or bool(gt.must_not_claim)
     return AutoGrade(checks, gt.must_not_claim, suggested, needs_review, files)

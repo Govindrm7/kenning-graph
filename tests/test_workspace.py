@@ -89,3 +89,26 @@ def test_existing_destination_is_never_overwritten(
     dest.mkdir()
     with pytest.raises(WorkspaceError, match="already exists"):
         build_workspace(arm=ARMS["arm1"], target_root=repo, commit=commit, dest=dest)
+
+
+def test_arm3_workspace_gets_kenning_instructions_only(
+    tmp_path: Path, target_repo: tuple[Path, str]
+) -> None:
+    from kenning.evaluation.workspace import KENNING_MARKER
+
+    repo, commit = target_repo
+    built = build_workspace(arm=ARMS["arm3"], target_root=repo, commit=commit, dest=tmp_path / "w")
+    claude_md = (built.path / "CLAUDE.md").read_text()
+    assert KENNING_MARKER in claude_md and "kenning-tools usages" in claude_md
+    assert not (built.path / "graphify-out").exists()
+    assert str(repo) not in claude_md  # no path from this machine leaks into instructions
+
+
+def test_preflight_rejects_kenning_tools_in_baseline(tmp_path: Path) -> None:
+    from kenning.evaluation.workspace import KENNING_MARKER
+
+    w = tmp_path / "w"
+    w.mkdir()
+    (w / "CLAUDE.md").write_text(f"{KENNING_MARKER}\n")
+    with pytest.raises(WorkspaceError, match="another arm"):
+        preflight(Workspace(path=w, arm=ARMS["arm1"]))

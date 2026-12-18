@@ -49,6 +49,31 @@ one repo relative path per line, and nothing after the list."""
 PROMPT_VERSION = hashlib.sha256((PROMPT_TEMPLATE + TIER6_SUFFIX).encode()).hexdigest()[:12]
 
 
+def backend_env(
+    backend: str, model: str, base_url: str = "http://localhost:11434"
+) -> dict[str, str]:
+    """Environment that points Claude Code at a backend. Empty for the default Anthropic API.
+
+    For a local Ollama server every model role (including the small model Claude Code uses for
+    background tasks) is mapped to the local model, so no request silently goes elsewhere.
+    """
+    if backend == "anthropic":
+        return {}
+    if backend == "ollama":
+        return {
+            "ANTHROPIC_BASE_URL": base_url,
+            "ANTHROPIC_AUTH_TOKEN": "ollama",
+            "ANTHROPIC_API_KEY": "",
+            "ANTHROPIC_MODEL": model,
+            "ANTHROPIC_DEFAULT_OPUS_MODEL": model,
+            "ANTHROPIC_DEFAULT_SONNET_MODEL": model,
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL": model,
+            "ANTHROPIC_SMALL_FAST_MODEL": model,
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        }
+    raise ValueError(f"unknown backend {backend!r}")
+
+
 def build_prompt(question: Question) -> str:
     prompt = PROMPT_TEMPLATE.format(question=question.question)
     return prompt + TIER6_SUFFIX if question.tier == 6 else prompt
@@ -90,6 +115,7 @@ class ParsedStream:
     answer: str = ""
     is_error: bool = False
     tool_calls: Counter[str] = field(default_factory=Counter)
+    bash_programs: Counter[str] = field(default_factory=Counter)  # first word of each command
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
@@ -102,6 +128,16 @@ class ParsedStream:
     session_mcp_servers: tuple[str, ...] = ()
     malformed_lines: int = 0
     saw_result: bool = False
+
+
+def bash_program(tool_input: object) -> str:
+    """The program a Bash tool call runs: first word after any VAR=value assignments."""
+    command = tool_input.get("command", "") if isinstance(tool_input, dict) else ""
+    for word in str(command).split():
+        if "=" in word and not word.startswith(("-", "/", ".")):
+            continue
+        return word.rsplit("/", 1)[-1][:40]
+    return "unknown"
 
 
 def parse_stream(lines: Iterable[str]) -> ParsedStream:
@@ -136,7 +172,10 @@ def parse_stream(lines: Iterable[str]) -> ParsedStream:
             content = (event.get("message") or {}).get("content") or []
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
-                    parsed.tool_calls[str(block.get("name", "unknown"))] += 1
+                    name = str(block.get("name", "unknown"))
+                    parsed.tool_calls[name] += 1
+                    if name == "Bash":
+                        parsed.bash_programs[bash_program(block.get("input"))] += 1
         elif kind == "result":
             parsed.saw_result = True
             parsed.answer = str(event.get("result") or "")
@@ -169,6 +208,7 @@ class RunMeta:
     prompt_version: str
     max_budget_usd: float
     suite: str = ""
+    backend: str = "anthropic"
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +226,7 @@ class RunRecord:
     is_error: bool
     error: str
     tool_calls: dict[str, int]
+    bash_programs: dict[str, int]
     tool_call_total: int
     input_tokens: int
     output_tokens: int
@@ -236,7 +277,11 @@ def run_question(
     cmd = build_command(
         prompt=prompt, arm=workspace.arm, model=meta.model, max_budget_usd=meta.max_budget_usd
     )
-    env = {**os.environ, "GRAPHIFY_QUERY_LOG_DISABLE": "1"}
+    env = {
+        **os.environ,
+        "GRAPHIFY_QUERY_LOG_DISABLE": "1",
+        **backend_env(meta.backend, meta.model),
+    }
     started = datetime.now(UTC).isoformat(timespec="seconds")
     t0 = time.monotonic()
     exit_code: int | None = None
@@ -279,6 +324,7 @@ def run_question(
         is_error=parsed.is_error or bool(error),
         error=error,
         tool_calls=dict(sorted(parsed.tool_calls.items())),
+        bash_programs=dict(sorted(parsed.bash_programs.items())),
         tool_call_total=sum(parsed.tool_calls.values()),
         input_tokens=parsed.input_tokens,
         output_tokens=parsed.output_tokens,

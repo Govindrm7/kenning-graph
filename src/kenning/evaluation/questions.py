@@ -23,8 +23,13 @@ import yaml
 ID_PATTERN = re.compile(r"^T([1-7])-(\d{2})$")
 # A repo relative path with at least one folder and a file extension, optionally followed by
 # ":Symbol" (dots allowed, as in Class.method). The lookbehind keeps URLs and partial paths out.
+# Folder names may contain brackets (Next.js routes such as `[productId]`). The file name needs an
+# extension, or must be a well known extensionless file such as Dockerfile or Makefile.
+_SEGMENT = r"[A-Za-z0-9_@.\[\]-]+"
+_EXTENSIONLESS = r"(?:Dockerfile|Makefile|Procfile|Jenkinsfile|Gemfile|Rakefile|LICENSE|CODEOWNERS)"
 PATH_REF = re.compile(
-    r"(?<![\w/:.@-])(?P<path>(?:[A-Za-z0-9_@.-]+/)+[A-Za-z0-9_@.-]+\.[A-Za-z0-9]+)"
+    rf"(?<![\w/:.@\[-])(?P<path>(?:{_SEGMENT}/)+"
+    rf"(?:{_EXTENSIONLESS}(?![\w.])|{_SEGMENT}\.[A-Za-z0-9]+))"
     r"(?::(?P<symbol>[A-Za-z_][\w.]*))?"
 )
 TIER_NAMES = {
@@ -50,6 +55,8 @@ class GroundTruth:
     nice_to_mention: tuple[str, ...]
     must_not_claim: tuple[str, ...]
     expected_files: tuple[str, ...] = ()
+    # Reasonable to touch but not required: neither rewarded nor counted against precision.
+    optional_files: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +159,9 @@ def _parse_question(raw: Any, index: int, problems: list[str]) -> Question | Non
                 gt_raw.get("must_not_claim"), f"{where}.must_not_claim", problems
             ),
             expected_files=expected_files,
+            optional_files=_str_list(
+                gt_raw.get("optional_files"), f"{where}.optional_files", problems
+            ),
         ),
         why_hard=_req_str(raw, "why_hard", where, problems),
         verified_by=_req_str(raw, "verified_by", where, problems),
@@ -244,7 +254,7 @@ def verify_against_target(qs: QuestionSet, target_root: Path) -> list[Finding]:
                 name = symbol.split(".")[-1]
                 if not re.search(rf"\b{re.escape(name)}\b", text_cache[file]):
                     findings.append(Finding(question.id, f"symbol {symbol!r} not found in {rel}"))
-        for rel in gt.expected_files:
+        for rel in gt.expected_files + gt.optional_files:
             if _safe_file(root, rel) is None:
                 findings.append(Finding(question.id, f"expected file not found in target: {rel}"))
         if question.graph_commit and not commit_exists(root, question.graph_commit):
