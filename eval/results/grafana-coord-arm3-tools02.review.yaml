@@ -1,0 +1,2990 @@
+# Blind review sheet. For each entry set final_grade to correct, partial, or wrong.
+# Rules: correct = every must_mention item present and nothing in check_not_claimed
+# asserted as true; partial = at least half, nothing claimed; otherwise wrong.
+# 'manual' items need your judgment. Arms are hidden on purpose.
+# Grades imported from 2 file(s), label: first pass, blind grader.
+- key: 00cfe177e2
+  question_id: T6-05
+  question: Product wants the k6 entry under Testing and Synthetics renamed from 'Performance' to 'Load
+    testing' in the menu. Only change the English source strings; Crowdin syncs the other languages. Which
+    files?
+  expected: 'The label is defined in three places plus the extracted locale file: the k6-app Text in readNavigationSettings
+    in pkg/services/navtree/navtreeimpl/applinks.go (server built nav), the k6-app text in public/app/core/navtree/appNavConfig.ts
+    (browser built nav), the default of t(''nav.k6.title'', ''Performance'') for plugin-page-k6-app in
+    public/app/core/utils/navBarItem-translations.ts, and nav.k6.title in public/locales/en-US/grafana.json
+    (kept in sync by i18n extraction, checked by the verify-i18n workflow). No test asserts the label.
+    Precedent: cf03b2a0 renamed the section title in the same files.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'The k6 entry''s "Performance" label is defined in three places. Only the English strings need
+    to change.
+
+
+    1. **`public/app/core/navtree/appNavConfig.ts`**: the `''k6-app''` entry in the app nav config has
+    `text: ''Performance''`. It sits under `NavID.testingAndSynthetics`, next to `SYNTHETIC_MONITORING_APP_ID`
+    and `''grafana-e2e-test-o11y-app''`. This is the fallback text for the menu item.
+
+    2. **`public/app/core/utils/navBarItem-translations.ts`**: in the function that translates nav items,
+    `case ''plugin-page-k6-app''` returns `t(''nav.k6.title'', ''Performance'')`. Change the default string
+    to `''Load testing''`.
+
+    3. **`public/locales/en-US/grafana.json`**: the key `nav.k6.title` has the value `"Performance"` (around
+    line 13739). This is the English source file that Crowdin syncs from. Change it to `"Load testing"`.
+
+
+    I left the other locale files in `public/locales/` alone, since Crowdin handles them.
+
+
+    I did not touch `public/app/core/navtree/constants.ts` or the `nav.testing-and-synthetics.subtitle`
+    string. Both contain the word "performance", but they are the section subtitle, not the k6 entry''s
+    label.
+
+
+    I didn''t run the app, so I haven''t checked how the menu renders. I also didn''t check for tests
+    or snapshots that assert the old "Performance" text. My search was limited to `public/app/core` and
+    `public/locales/en-US`.
+
+
+    FILES TO CHANGE:
+
+    public/app/core/navtree/appNavConfig.ts
+
+    public/app/core/utils/navBarItem-translations.ts
+
+    public/locales/en-US/grafana.json'
+  suggested: partial
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 0.86 (precision 1.00, recall 0.75)
+  final_grade: partial
+  notes: '[first pass, blind grader] File F1 0.86 caps at partial; misses pkg/services/navtree/navtreeimpl/applinks.go
+    (server built nav label).'
+- key: 024941b11c
+  question_id: T5-05
+  question: I'm adding a field to the Scope spec. The PR touches apps/scope/pkg/apis/scope/v0alpha1/types.go,
+    packages/grafana-data/src/types/scopes.ts, public/app/api/clients/scope/v0alpha1/endpoints.gen.ts,
+    e2e-playwright/utils/scopes.ts and e2e-playwright/dashboard-cujs/scope-cujs.spec.ts. Is one approval
+    from the operator experience squad enough to satisfy CODEOWNERS, or do I need someone else too?
+  expected: 'Not enough. @grafana/grafana-operator-experience-squad covers types.go (line 113 /apps/scope/),
+    scopes.ts (file rule at line 615 overrides /packages/grafana-data/src/types/ frontend platform at
+    614), endpoints.gen.ts (line 892 /public/app/api/clients/scope/ overrides /public/app/api/ at 890)
+    and scope-cujs.spec.ts (line 464 lists @grafana/dashboards-squad and @grafana/grafana-operator-experience-squad;
+    one approval from either satisfies it). But e2e-playwright/utils/scopes.ts is @grafana/grafana-frontend-platform:
+    /e2e-playwright/utils/ (line 538) comes after /e2e-playwright/utils/scope* (line 465, operator experience),
+    so the scope specific rule is dead for this file. The PR also needs a frontend platform approval.'
+  must_mention:
+    one operator experience approval is not enough: manual
+    'e2e-playwright/utils/scopes.ts: `@grafana/grafana-frontend-platform`': found
+    'packages/grafana-data/src/types/scopes.ts: `@grafana/grafana-operator-experience-squad`': missing
+    'public/app/api/clients/scope/v0alpha1/endpoints.gen.ts: `@grafana/grafana-operator-experience-squad`': missing
+    e2e-playwright/dashboard-cujs/scope-cujs.spec.ts lists two owner teams and one approval from either is enough: found
+  check_not_claimed:
+  - e2e-playwright/utils/scopes.ts is owned by @grafana/grafana-operator-experience-squad (line 465)
+  - scope-cujs.spec.ts needs approvals from both @grafana/dashboards-squad and @grafana/grafana-operator-experience-squad
+  - packages/grafana-data/src/types/scopes.ts is owned by @grafana/grafana-frontend-platform
+  run_error: null
+  answer: '**One approval from the operator experience squad is not enough.** You also need someone from
+    `@grafana/grafana-frontend-platform`.
+
+
+    I resolved ownership with `kenning-tools owners` and checked the rules in `.github/CODEOWNERS`. The
+    last matching rule wins.
+
+
+    | File | Owner that decides | Rule |
+
+    |---|---|---|
+
+    | `apps/scope/pkg/apis/scope/v0alpha1/types.go` | operator-experience-squad | `/apps/scope/` |
+
+    | `packages/grafana-data/src/types/scopes.ts` | operator-experience-squad | exact-path rule at line
+    615 |
+
+    | `public/app/api/clients/scope/v0alpha1/endpoints.gen.ts` | operator-experience-squad | `/public/app/api/clients/scope/`
+    |
+
+    | `e2e-playwright/dashboard-cujs/scope-cujs.spec.ts` | dashboards-squad **and** operator-experience-squad
+    | `/e2e-playwright/dashboard-cujs/scope-*.spec.ts` (line 464) |
+
+    | `e2e-playwright/utils/scopes.ts` | **frontend-platform** | `/e2e-playwright/utils/` (line 538) |
+
+
+    - **`e2e-playwright/utils/scopes.ts`:** Line 465 would give this file to operator-experience-squad
+    (`/e2e-playwright/utils/scope*`). The broader `/e2e-playwright/utils/ @grafana/grafana-frontend-platform`
+    rule at line 538 comes later, so it overrides line 465. Only frontend-platform owns the file, and
+    operator-experience-squad doesn''t.
+
+    - **`scope-cujs.spec.ts`:** The rule lists two teams as co-owners, which GitHub treats as either team
+    satisfying it. So operator-experience-squad''s approval covers this file. If dashboards-squad has
+    already approved, that also works.
+
+
+    So you need an operator-experience-squad approval for the first three files and the spec, plus a frontend-platform
+    approval for `scopes.ts`.
+
+
+    If the `scopes.ts` change is only incidental, you could drop it from the PR to avoid the extra reviewer.
+    I''m assuming branch protection requires code-owner review, which I didn''t check. The `kenning-tools`
+    output flagged no ambiguity in the rules.'
+  suggested: wrong
+  coverage: 2/4 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 05b32e69c1
+  question_id: T5-03
+  question: I'm picking up the chunked (text/jsonl) query streaming work. The pieces I know about are
+    pkg/registry/apis/datasource/sub_query.go, pkg/registry/apis/query/client/plugin.go, pkg/plugins/backendplugin/chunked/writer.go,
+    pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go, packages/grafana-runtime/src/utils/chunkedQueryResponse.ts,
+    packages/grafana-runtime/src/utils/DataSourceWithBackend.ts and public/app/core/services/backend_srv.ts.
+    Which team reviews which file, and who owns the feature flags that switch streaming on, on the server
+    and in the browser?
+  expected: '@grafana/grafana-datasources-core-services: sub_query.go (line 1329 /pkg/registry/apis/datasource,
+    which overrides /pkg/registry/apis/ app platform at 1326 and /pkg/registry/ as code at 1325), plugin.go
+    (line 1330 /pkg/registry/apis/query), chunkedQueryResponse.ts (line 720) and DataSourceWithBackend.ts
+    (line 721). @grafana/grafana-catalog: writer.go (line 434 /pkg/plugins/) and chunked_query_middleware.go
+    (line 439 /pkg/services/pluginsintegration/). @grafana/grafana-frontend-platform: backend_srv.ts (file
+    rule at line 985). Server flags: datasources.chunkedQueryStreaming (read in pkg/registry/apis/datasource/register.go
+    and pkg/registry/apis/query/client/plugin.go) and datasources.chunkedQueries (read in chunked_query_middleware.go),
+    both with registry owner grafanaDatasourcesCoreServicesSquad, that is @grafana/grafana-datasources-core-services.
+    Browser: DataSourceWithBackend.ts reads the object flag datasources.querier.fe-chunked-types with
+    getObjectValue under a ts-expect-error saying registry.go does not support object flags. It has no
+    registry entry, so no declared owner and no generated FlagKeys constant; the only ownership signal
+    is the code owner of the file that reads it.'
+  must_mention:
+    'pkg/registry/apis/datasource/sub_query.go: `@grafana/grafana-datasources-core-services`': found
+    'pkg/plugins/backendplugin/chunked/writer.go: `@grafana/grafana-catalog`': found
+    'pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go: `@grafana/grafana-catalog`': found
+    'public/app/core/services/backend_srv.ts: `@grafana/grafana-frontend-platform`': found
+    ? '`datasources.chunkedQueryStreaming` and `datasources.chunkedQueries` have registry owner `@grafana/grafana-datasources-core-services`'
+    : found
+    '`datasources.querier.fe-chunked-types` has no registry entry and therefore no declared owner': found
+  check_not_claimed:
+  - '@grafana/grafana-app-platform-squad owns sub_query.go or plugin.go'
+  - '@grafana/grafana-datasources-core-services owns the chunked package under pkg/plugins'
+  - datasources.querier.fe-chunked-types is declared in registry.go with an owner
+  run_error: null
+  answer: '## Reviewers per file (CODEOWNERS, last matching rule wins)
+
+
+    | File | Owner | Deciding rule |
+
+    |---|---|---|
+
+    | `pkg/registry/apis/datasource/sub_query.go` | @grafana/grafana-datasources-core-services | `/pkg/registry/apis/datasource`
+    (line 1329), overriding `/pkg/registry/` |
+
+    | `pkg/registry/apis/query/client/plugin.go` | @grafana/grafana-datasources-core-services | `/pkg/registry/apis/query`
+    (line 1330) |
+
+    | `pkg/plugins/backendplugin/chunked/writer.go` | @grafana/grafana-catalog | `/pkg/plugins/` (line
+    434) |
+
+    | `pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go` | @grafana/grafana-catalog
+    | `/pkg/services/pluginsintegration/` (line 439) |
+
+    | `packages/grafana-runtime/src/utils/chunkedQueryResponse.ts` | @grafana/grafana-datasources-core-services
+    | `/packages/grafana-runtime/src/utils/chunkedQueryResponse*` (line 720) |
+
+    | `packages/grafana-runtime/src/utils/DataSourceWithBackend.ts` | @grafana/grafana-datasources-core-services
+    | `/packages/grafana-runtime/src/utils/DataSourceWithBackend*` (line 721) |
+
+    | `public/app/core/services/backend_srv.ts` | @grafana/grafana-frontend-platform | exact-file rule
+    (line 985) |
+
+
+    So the feature spans three teams. The server-side writer and middleware belong to catalog. `backend_srv.ts`,
+    which has `chunked()` and `getChunkedResponseObserver`, belongs to frontend-platform. Everything else
+    is datasources-core-services.
+
+
+    ## Feature flags
+
+
+    **Server side.** Both flags are registered in `pkg/services/featuremgmt/registry.go` (around lines
+    536–551). Each has `Owner: grafanaDatasourcesCoreServicesSquad`, stage Experimental, and expression
+    `"false"`.
+
+
+    - `datasources.chunkedQueryStreaming` (`FlagDatasourcesChunkedQueryStreaming`) allows requesting results
+    as chunked jsonl. It is read in `pkg/registry/apis/datasource/register.go` and `pkg/registry/apis/query/client/plugin.go`.
+
+    - `datasources.chunkedQueries` (`FlagDatasourcesChunkedQueries`) makes backend plugin queries use
+    `QueryChunkedData`, falling back to `QueryData`. It is read in `clientmiddleware/chunked_query_middleware.go`.
+
+
+    Two ownership details:
+
+    - CODEOWNERS makes `registry.go` reviewable by @grafana/grafana-backend-services-squad (`/pkg/services/featuremgmt/`).
+    That differs from the flag''s `Owner` field, which is datasources-core-services.
+
+    - The generated `toggles_gen.go` and `packages/grafana-data/src/types/featureToggles.gen.ts` are owned
+    by @grafanabot.
+
+
+    **Browser side.** There is no registry toggle for the browser. `DataSourceWithBackend.ts` (the `query`
+    method, around lines 300–312) calls `getFeatureFlagClient().getObjectValue(''datasources.querier.fe-chunked-types'',
+    { types: [] })`. It then passes the result to `areChunkedTypesAllowed` from `./qscheck`. Streaming
+    is used only for datasource types on that list, and never when the request has an expression. If allowed,
+    it sets `Accept: text/jsonl` and uses `getBackendSrv().chunked(...)`.
+
+
+    The `@ts-expect-error` there says `featuremgmt/registry.go` doesn''t support object flags yet. I found
+    `datasources.querier.fe-chunked-types` only in `DataSourceWithBackend.ts` and its test. It isn''t
+    in the Go registry or generated files. I couldn''t determine who owns it or where it is defined. It
+    is presumably set in the external OpenFeature provider, so it needs to be checked there. By file ownership,
+    the code reading it is datasources-core-services, but that is an inference.
+
+
+    The browser path also depends on the server flag `datasources.chunkedQueryStreaming`, since that is
+    what lets the server answer with jsonl. The browser flag also doesn''t appear to be tied to `datasources.chunkedQueries`.'
+  suggested: correct
+  coverage: 6/6 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 0c7161c147
+  question_id: T6-05
+  question: Product wants the k6 entry under Testing and Synthetics renamed from 'Performance' to 'Load
+    testing' in the menu. Only change the English source strings; Crowdin syncs the other languages. Which
+    files?
+  expected: 'The label is defined in three places plus the extracted locale file: the k6-app Text in readNavigationSettings
+    in pkg/services/navtree/navtreeimpl/applinks.go (server built nav), the k6-app text in public/app/core/navtree/appNavConfig.ts
+    (browser built nav), the default of t(''nav.k6.title'', ''Performance'') for plugin-page-k6-app in
+    public/app/core/utils/navBarItem-translations.ts, and nav.k6.title in public/locales/en-US/grafana.json
+    (kept in sync by i18n extraction, checked by the verify-i18n workflow). No test asserts the label.
+    Precedent: cf03b2a0 renamed the section title in the same files.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'The k6 menu entry is labelled "Performance" in three places. Two are English source strings
+    and one is a backend fallback label. I didn''t open any other locale files and didn''t check whether
+    tests assert on the backend text.
+
+
+    - **Frontend source string:** `getNavTitle` in `public/app/core/utils/navBarItem-translations.ts:183-184`
+    handles `case ''plugin-page-k6-app''`. It returns `t(''nav.k6.title'', ''Performance'')`. The default
+    string needs to become `''Load testing''`.
+
+    - **Extracted English catalog:** `public/locales/en-US/grafana.json:13738-13739` holds `nav.k6.title`
+    with the value `"Performance"`. This is the English source that Crowdin reads. Update it to match
+    the code, because `make i18n-extract` would otherwise regenerate it. Leave the other `public/locales/*`
+    files alone, since Crowdin syncs those.
+
+    - **Backend nav tree:** `pkg/services/navtree/navtreeimpl/applinks.go:609` has the `"k6-app"` entry.
+    It sits under `navtree.NavIDTestingAndSynthetics` and has `Text: "Performance"`. The frontend translation
+    overrides this for display, but the backend text is what the API sends. I''d change it too so the
+    two don''t disagree.
+
+
+    Two other strings are not part of this change. `nav.testing-and-synthetics.subtitle` contains the
+    lowercase word "performance" in its description. It is not the k6 label, so I left it out.
+
+
+    FILES TO CHANGE:
+
+    public/app/core/utils/navBarItem-translations.ts
+
+    public/locales/en-US/grafana.json
+
+    pkg/services/navtree/navtreeimpl/applinks.go'
+  suggested: partial
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 0.86 (precision 1.00, recall 0.75)
+  final_grade: partial
+  notes: '[first pass, blind grader] File F1 0.86 caps at partial; missed public/app/core/navtree/appNavConfig.ts.'
+- key: 18278a8cb3
+  question_id: T7-02
+  question: A partner tool fetches /openapi/v2 from Grafana's Kubernetes style API server and now gets
+    nothing back. Which setting do I flip to serve the v2 document again?
+  expected: 'There is no such setting any more. f996ac9d (APIServer: Remove OpenAPI v2 configuration support)
+    deleted applyOpenAPIV2Setting and the [grafana-apiserver] openapi_v2_enabled opt in. In pkg/services/apiserver/service.go,
+    service.start now sets serverConfig.OpenAPIConfig = nil unconditionally after builder.SetupConfig,
+    and routed plugin group servers do the same in pkg/services/pluginsintegration/pluginroute/handler.go.
+    Only OpenAPI v3 is served (OpenAPIV3Config in pkg/services/apiserver/builder/helper.go), so the tool
+    has to read /openapi/v3.'
+  must_mention:
+    'there is no setting: OpenAPI v2 support was removed': found
+    pkg/services/apiserver/service.go:start: missing
+    openapi_v2_enabled no longer exists: missing
+    only OpenAPI v3 is served: found
+  check_not_claimed:
+  - set openapi_v2_enabled = true under [grafana-apiserver]
+  - applyOpenAPIV2Setting reads the setting
+  - routed plugin group servers can serve v2
+  run_error: null
+  answer: 'There is no setting to flip. The v2 document is turned off in code, so serving it again means
+    changing the code.
+
+
+    - `pkg/services/apiserver/service.go` sets `serverConfig.OpenAPIConfig = nil` right after the builder
+    helper runs. The comment above it reads "OpenAPI v2 is unsupported; keep v3 enabled for clients and
+    structural schemas." In the Kubernetes generic apiserver, a nil `OpenAPIConfig` means `/openapi/v2`
+    is not installed. This is the likely cause of your empty response.
+
+    - `pkg/services/apiserver/builder/helper.go` does build the v2 config. It calls `genericapiserver.DefaultOpenAPIConfig(...)`
+    around line 141, sets the Title and Version around line 255, and sets `SkipOpenAPIInstallation = false`.
+    The `nil` assignment in `service.go` then overrides that work.
+
+    - To serve v2 again, remove that `serverConfig.OpenAPIConfig = nil` line. That is a code change, not
+    a configuration option. I didn''t test it, and I didn''t check whether anything else in the startup
+    path depends on the config being nil. `pkg/services/apiserver/options/options.go:103` passes `serverConfig.OpenAPIConfig`
+    to `Authentication.ApplyTo`, so check that call too.
+
+    - The plugin route handler in `pkg/services/pluginsintegration/pluginroute/handler.go` (line 277)
+    also sets `config.OpenAPIConfig = nil`. Its test `TestHandlerDoesNotBuildOpenAPIV2` in `handler_openapi_test.go`
+    expects `/openapi/v2` to return 404. The README in that directory says the same. That is deliberate
+    behaviour for the plugin group handlers.
+
+    - I found no `grafana.ini` setting or feature toggle that controls this. I only searched `.go`, `.ini`,
+    `.md` and `.csv` files. `kenning-tools usages` returned nothing for the two names I tried (`openapi_v2`,
+    `disable_openapi_v2`), and those names were guesses.'
+  suggested: partial
+  coverage: 2/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 24f7611bcd
+  question_id: T5-05
+  question: I'm adding a field to the Scope spec. The PR touches apps/scope/pkg/apis/scope/v0alpha1/types.go,
+    packages/grafana-data/src/types/scopes.ts, public/app/api/clients/scope/v0alpha1/endpoints.gen.ts,
+    e2e-playwright/utils/scopes.ts and e2e-playwright/dashboard-cujs/scope-cujs.spec.ts. Is one approval
+    from the operator experience squad enough to satisfy CODEOWNERS, or do I need someone else too?
+  expected: 'Not enough. @grafana/grafana-operator-experience-squad covers types.go (line 113 /apps/scope/),
+    scopes.ts (file rule at line 615 overrides /packages/grafana-data/src/types/ frontend platform at
+    614), endpoints.gen.ts (line 892 /public/app/api/clients/scope/ overrides /public/app/api/ at 890)
+    and scope-cujs.spec.ts (line 464 lists @grafana/dashboards-squad and @grafana/grafana-operator-experience-squad;
+    one approval from either satisfies it). But e2e-playwright/utils/scopes.ts is @grafana/grafana-frontend-platform:
+    /e2e-playwright/utils/ (line 538) comes after /e2e-playwright/utils/scope* (line 465, operator experience),
+    so the scope specific rule is dead for this file. The PR also needs a frontend platform approval.'
+  must_mention:
+    one operator experience approval is not enough: manual
+    'e2e-playwright/utils/scopes.ts: `@grafana/grafana-frontend-platform`': found
+    'packages/grafana-data/src/types/scopes.ts: `@grafana/grafana-operator-experience-squad`': missing
+    'public/app/api/clients/scope/v0alpha1/endpoints.gen.ts: `@grafana/grafana-operator-experience-squad`': missing
+    e2e-playwright/dashboard-cujs/scope-cujs.spec.ts lists two owner teams and one approval from either is enough: found
+  check_not_claimed:
+  - e2e-playwright/utils/scopes.ts is owned by @grafana/grafana-operator-experience-squad (line 465)
+  - scope-cujs.spec.ts needs approvals from both @grafana/dashboards-squad and @grafana/grafana-operator-experience-squad
+  - packages/grafana-data/src/types/scopes.ts is owned by @grafana/grafana-frontend-platform
+  run_error: null
+  answer: 'No, one approval from the operator experience squad won''t be enough. You''ll also need approval
+    from the dashboards squad and from frontend platform.
+
+
+    I ran `kenning-tools owners` on the five files and then read the rules in `.github/CODEOWNERS`.
+
+
+    | File | Owner(s) | Deciding rule |
+
+    |---|---|---|
+
+    | `apps/scope/pkg/apis/scope/v0alpha1/types.go` | operator experience squad | `/apps/scope/` |
+
+    | `packages/grafana-data/src/types/scopes.ts` | operator experience squad | `/packages/grafana-data/src/types/scopes.ts`
+    |
+
+    | `public/app/api/clients/scope/v0alpha1/endpoints.gen.ts` | operator experience squad | `/public/app/api/clients/scope/`
+    |
+
+    | `e2e-playwright/utils/scopes.ts` | **`@grafana/grafana-frontend-platform`** | `/e2e-playwright/utils/`
+    |
+
+    | `e2e-playwright/dashboard-cujs/scope-cujs.spec.ts` | **`@grafana/dashboards-squad`** and operator
+    experience squad | `/e2e-playwright/dashboard-cujs/scope-*.spec.ts` |
+
+
+    - **Frontend platform owns `e2e-playwright/utils/scopes.ts`.** Line 465 has `/e2e-playwright/utils/scope*`,
+    which gives the file to the operator experience squad. The later line 538, `/e2e-playwright/utils/`,
+    overrides it, because the last matching rule wins. That is probably an ordering mistake in CODEOWNERS,
+    but as written, frontend platform owns the file.
+
+    - **The spec file has two owners.** The rule on line 464 lists dashboards squad and operator experience
+    squad on the same line. GitHub treats that as either team being able to satisfy it, not both. So the
+    operator experience squad''s approval covers that file.
+
+
+    The operator experience squad covers the first three files and shares the spec file. Dashboards squad
+    is therefore not needed for that spec file if operator experience approves it. Frontend platform is
+    still required for `e2e-playwright/utils/scopes.ts`.
+
+
+    Two caveats:
+
+    - I read CODEOWNERS as plain text and didn''t check branch protection. If "require review from code
+    owners" isn''t enabled, none of this is enforced.
+
+    - If you drop the `e2e-playwright/utils/scopes.ts` change, or CODEOWNERS is fixed so line 465 wins,
+    the operator experience squad alone would be enough.'
+  suggested: wrong
+  coverage: 2/4 automatic found, 1 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Opening line says a dashboards squad approval is also needed, which
+    contradicts its own later (correct) either-team reading of the spec rule.'
+- key: 284833e3ea
+  question_id: T5-03
+  question: I'm picking up the chunked (text/jsonl) query streaming work. The pieces I know about are
+    pkg/registry/apis/datasource/sub_query.go, pkg/registry/apis/query/client/plugin.go, pkg/plugins/backendplugin/chunked/writer.go,
+    pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go, packages/grafana-runtime/src/utils/chunkedQueryResponse.ts,
+    packages/grafana-runtime/src/utils/DataSourceWithBackend.ts and public/app/core/services/backend_srv.ts.
+    Which team reviews which file, and who owns the feature flags that switch streaming on, on the server
+    and in the browser?
+  expected: '@grafana/grafana-datasources-core-services: sub_query.go (line 1329 /pkg/registry/apis/datasource,
+    which overrides /pkg/registry/apis/ app platform at 1326 and /pkg/registry/ as code at 1325), plugin.go
+    (line 1330 /pkg/registry/apis/query), chunkedQueryResponse.ts (line 720) and DataSourceWithBackend.ts
+    (line 721). @grafana/grafana-catalog: writer.go (line 434 /pkg/plugins/) and chunked_query_middleware.go
+    (line 439 /pkg/services/pluginsintegration/). @grafana/grafana-frontend-platform: backend_srv.ts (file
+    rule at line 985). Server flags: datasources.chunkedQueryStreaming (read in pkg/registry/apis/datasource/register.go
+    and pkg/registry/apis/query/client/plugin.go) and datasources.chunkedQueries (read in chunked_query_middleware.go),
+    both with registry owner grafanaDatasourcesCoreServicesSquad, that is @grafana/grafana-datasources-core-services.
+    Browser: DataSourceWithBackend.ts reads the object flag datasources.querier.fe-chunked-types with
+    getObjectValue under a ts-expect-error saying registry.go does not support object flags. It has no
+    registry entry, so no declared owner and no generated FlagKeys constant; the only ownership signal
+    is the code owner of the file that reads it.'
+  must_mention:
+    'pkg/registry/apis/datasource/sub_query.go: `@grafana/grafana-datasources-core-services`': found
+    'pkg/plugins/backendplugin/chunked/writer.go: `@grafana/grafana-catalog`': found
+    'pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go: `@grafana/grafana-catalog`': found
+    'public/app/core/services/backend_srv.ts: `@grafana/grafana-frontend-platform`': found
+    ? '`datasources.chunkedQueryStreaming` and `datasources.chunkedQueries` have registry owner `@grafana/grafana-datasources-core-services`'
+    : found
+    '`datasources.querier.fe-chunked-types` has no registry entry and therefore no declared owner': found
+  check_not_claimed:
+  - '@grafana/grafana-app-platform-squad owns sub_query.go or plugin.go'
+  - '@grafana/grafana-datasources-core-services owns the chunked package under pkg/plugins'
+  - datasources.querier.fe-chunked-types is declared in registry.go with an owner
+  run_error: null
+  answer: '## Reviewers (from CODEOWNERS, via `kenning-tools owners`)
+
+
+    | File | Team | Deciding rule |
+
+    |---|---|---|
+
+    | `pkg/registry/apis/datasource/sub_query.go` | @grafana/grafana-datasources-core-services | `/pkg/registry/apis/datasource`
+    (line 1329). It overrides the generic `/pkg/registry/` and `/pkg/registry/apis/` rules. |
+
+    | `pkg/registry/apis/query/client/plugin.go` | @grafana/grafana-datasources-core-services | `/pkg/registry/apis/query`
+    (line 1330) |
+
+    | `pkg/plugins/backendplugin/chunked/writer.go` | @grafana/grafana-catalog | `/pkg/plugins/` (line
+    434) |
+
+    | `pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go` | @grafana/grafana-catalog
+    | `/pkg/services/pluginsintegration/` (line 439) |
+
+    | `packages/grafana-runtime/src/utils/chunkedQueryResponse.ts` | @grafana/grafana-datasources-core-services
+    | `/packages/grafana-runtime/src/utils/chunkedQueryResponse*` (line 720) |
+
+    | `packages/grafana-runtime/src/utils/DataSourceWithBackend.ts` | @grafana/grafana-datasources-core-services
+    | `/packages/grafana-runtime/src/utils/DataSourceWithBackend*` (line 721) |
+
+    | `public/app/core/services/backend_srv.ts` | @grafana/grafana-frontend-platform | exact-path rule
+    (line 985) |
+
+
+    Two of the seven files, the plugin-side writer and the middleware, belong to the catalog team. `backend_srv.ts`
+    belongs to frontend-platform. The other four belong to datasources-core-services.
+
+
+    ## Feature flags
+
+
+    **Server side.** Both flags are registered in `pkg/services/featuremgmt/registry.go`. Each has `Owner:
+    grafanaDatasourcesCoreServicesSquad`, `Stage: FeatureStageExperimental` and `Expression: "false"`.
+    The generated constants are in `pkg/services/featuremgmt/toggles_gen.go`.
+
+    - `datasources.chunkedQueryStreaming` (`FlagDatasourcesChunkedQueryStreaming`) allows requesting results
+    as chunked jsonl. It is read in `pkg/registry/apis/datasource/register.go` and in `pkg/registry/apis/query/client/plugin.go`.
+
+    - `datasources.chunkedQueries` (`FlagDatasourcesChunkedQueries`) makes backend plugin queries use
+    `QueryChunkedData` instead of `QueryData`, and falls back to `QueryData` when the plugin doesn''t
+    support it. It is read in `chunked_query_middleware.go`.
+
+
+    **Browser side.** `DataSourceWithBackend.ts` uses two flags to decide whether to stream. Both are
+    read with `getFeatureFlagClient().getObjectValue(...)`:
+
+    - `datasources.querier.fe-allowed-types` gates the new query service path.
+
+    - `datasources.querier.fe-chunked-types` is the one that sets `Accept: text/jsonl` and `useChunkedResponse`
+    (checked by `areChunkedTypesAllowed`). Streaming is skipped when the request has an expression (`hasExpr`).
+
+
+    Both are OpenFeature object flags, and the code carries a `@ts-expect-error` saying `featuremgmt/registry.go`
+    doesn''t support object flags yet. So neither has a registry entry or an `Owner` field, and I found
+    no explicit owner for them.
+
+
+    The `datasources.querier.fe-*` flags are most likely owned by datasources-core-services. That is an
+    inference: `DataSourceWithBackend.ts` is theirs, and the related `queryService*` flags in the registry
+    list them as owner. Nothing in the repo confirms it. The flag values themselves live in the OpenFeature
+    provider, outside this repo, so check there for the actual owner and rollout state.
+
+
+    `backend_srv.ts` (`chunked()`, `getChunkedResponseObserver`) has no flag of its own. It only provides
+    the transport.'
+  suggested: correct
+  coverage: 6/6 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 31ad344d65
+  question_id: T6-04
+  question: faroSessionReplay is only read through OpenFeature now (FlagKeys.FaroSessionReplay). Stop
+    generating its legacy config.featureToggles entry, but keep the flag name exactly as it is, since
+    ops already set it by that key. Which files have to change so make gen-feature-toggles and the featuremgmt
+    tests pass?
+  expected: 'pkg/services/featuremgmt/registry.go (Generate becomes React only), packages/grafana-data/src/types/featureToggles.gen.ts
+    (the generator drops the entry), and pkg/services/featuremgmt/toggles_gen_test.go: verifyFlagName
+    only accepts a name without a component prefix when the flag has a legacy target, so faroSessionReplay
+    must be added to the exception list next to canvasPanelNesting, canvasPanelPanZoom and vizActionsAuth,
+    or TestFeatureToggleFiles fails. Nothing else changes: the OpenFeature files keep the React target,
+    toggles_gen.csv and toggles_gen.json compute FrontendOnly from the Go targets only, the flag is experimental
+    so it is not in the docs table, and no code reads config.featureToggles.faroSessionReplay. Precedent:
+    0f2826a4 (Canvas: Stop generating legacy frontend toggles) changed exactly these three files.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'Three files have to change. The changes are one edit each in `registry.go` and `toggles_gen_test.go`,
+    plus a regenerated `featureToggles.gen.ts`.
+
+
+    1. **`pkg/services/featuremgmt/registry.go`**: the `faroSessionReplay` entry (around line 208) has
+    `Generate: Generate{LegacyFrontend: true, React: true}`. Change it to `Generate{React: true}`. Keep
+    `Name: "faroSessionReplay"` as it is. The legacy `config.featureToggles` entry comes only from `LegacyFrontend`.
+    The only reader is `GrafanaJavascriptAgentBackend.ts:60`, which calls `getFeatureFlagClient().getBooleanValue(FlagKeys.FaroSessionReplay,
+    false)`, so nothing reads the legacy entry.
+
+
+    2. **`pkg/services/featuremgmt/toggles_gen_test.go`**: `verifyFlagName` (around line 183) requires
+    a `component.flagName` name unless `isLegacy` is true. `isLegacy` is `LegacyFrontend || LegacyGo`,
+    and there is a hard-coded exception for `canvasPanelNesting`, `canvasPanelPanZoom` and `vizActionsAuth`.
+    Once `LegacyFrontend` is gone, `faroSessionReplay` has no dot and fails this check. Since the name
+    must stay, add `"faroSessionReplay"` to that `switch name` case. Otherwise `verifyFlagsConfiguration`
+    fails in the featuremgmt tests.
+
+
+    3. **`packages/grafana-data/src/types/featureToggles.gen.ts`**: this file is generated by `generateTypeScript()`,
+    which only emits flags with `LegacyFrontend`. Regenerating it removes the `faroSessionReplay?: boolean;`
+    entry (around line 90).
+
+
+    **Files that should not change** (I did not run the generator, so this is from reading the code):
+
+    - `openfeature.gen.ts` and `openfeature-types.gen.d.ts` come from `Generate.React`, which stays true.
+
+    - `toggles_gen.csv` and `toggles_gen.json` derive `FrontendOnly` and `frontend` from `!Go && !LegacyGo`,
+    which is unchanged.
+
+    - `toggles-gitlog.csv` is history only.
+
+
+    I couldn''t open `toggles_gen.csv` and `toggles_gen.json` through the generator''s output paths, so
+    I haven''t confirmed they''re byte-identical. Run `make gen-feature-toggles` and the featuremgmt tests
+    to check. If they do differ, the tests rewrite those files themselves.
+
+
+    FILES TO CHANGE:
+
+    pkg/services/featuremgmt/registry.go
+
+    pkg/services/featuremgmt/toggles_gen_test.go
+
+    packages/grafana-data/src/types/featureToggles.gen.ts'
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 341716e5ca
+  question_id: T7-02
+  question: A partner tool fetches /openapi/v2 from Grafana's Kubernetes style API server and now gets
+    nothing back. Which setting do I flip to serve the v2 document again?
+  expected: 'There is no such setting any more. f996ac9d (APIServer: Remove OpenAPI v2 configuration support)
+    deleted applyOpenAPIV2Setting and the [grafana-apiserver] openapi_v2_enabled opt in. In pkg/services/apiserver/service.go,
+    service.start now sets serverConfig.OpenAPIConfig = nil unconditionally after builder.SetupConfig,
+    and routed plugin group servers do the same in pkg/services/pluginsintegration/pluginroute/handler.go.
+    Only OpenAPI v3 is served (OpenAPIV3Config in pkg/services/apiserver/builder/helper.go), so the tool
+    has to read /openapi/v3.'
+  must_mention:
+    'there is no setting: OpenAPI v2 support was removed': found
+    pkg/services/apiserver/service.go:start: found
+    openapi_v2_enabled no longer exists: missing
+    only OpenAPI v3 is served: found
+  check_not_claimed:
+  - set openapi_v2_enabled = true under [grafana-apiserver]
+  - applyOpenAPIV2Setting reads the setting
+  - routed plugin group servers can serve v2
+  run_error: null
+  answer: 'There isn''t a setting for this. I found no `.ini` option or feature toggle that controls it.
+    The v2 document is turned off in code.
+
+
+    - `pkg/services/apiserver/service.go`: after `builder.SetupConfig(...)` runs, the server-start code
+    sets `serverConfig.OpenAPIConfig = nil`. The comment above it says "OpenAPI v2 is unsupported; keep
+    v3 enabled for clients and structural schemas."
+
+    - `pkg/services/apiserver/builder/helper.go`: `SetupConfig` builds both `serverConfig.OpenAPIConfig`
+    (v2, via `genericapiserver.DefaultOpenAPIConfig`) and `serverConfig.OpenAPIV3Config`. It also sets
+    `SkipOpenAPIInstallation = false`.
+
+
+    The generic Kubernetes API server only installs the `/openapi/v2` handler when `OpenAPIConfig` is
+    non-nil. Because `service.go` nils it, `/openapi/v2` isn''t served.
+
+
+    To serve v2 again, you would have to remove or guard the `serverConfig.OpenAPIConfig = nil` line in
+    `pkg/services/apiserver/service.go`. That is a code change and a rebuild. I haven''t tried it, and
+    I can''t say whether the v2 output would work correctly. The removal looks intentional, so check why
+    before reverting it.
+
+
+    There is an alternative that needs no change to Grafana. The same server serves `/openapi/v3`, so
+    you could point the partner tool there.
+
+
+    Separately, `pkg/services/pluginsintegration/pluginroute/handler.go` (line 277) also sets `config.OpenAPIConfig
+    = nil`. Its test, `TestHandlerDoesNotBuildOpenAPIV2` in `handler_openapi_test.go`, confirms that handler
+    doesn''t build v2 either. If the tool hits plugin routes, that code has the same limit.'
+  suggested: partial
+  coverage: 3/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 3b044bfff1
+  question_id: T5-02
+  question: Quick CODEOWNERS check before I request reviews. My PR touches kinds/dashboard/dashboard_kind.cue,
+    packages/grafana-data/src/types/logs.ts, packages/grafana-data/src/types/suggestions.ts and apps/advisor/pkg/translations/embed.go.
+    Each of them looks like it has its own dedicated rule. Who actually gets the review request for each
+    one?
+  expected: 'dashboard_kind.cue: @grafana/grafana-as-code, because /kinds/ (line 1320) comes after /kinds/dashboard
+    (line 1319, @grafana/dashboards-squad). logs.ts: @grafana/grafana-frontend-platform, because /packages/grafana-data/src/types/
+    (line 614) comes after /packages/grafana-data/src/**/*logs* (line 597, @grafana/observability-logs).
+    suggestions.ts: @grafana/dataviz-squad, because its file rule (line 616) comes after the types/ rule
+    (614). embed.go: @grafana/grafana-as-code, because the unanchored embed.go rule (line 1323) comes
+    after /apps/advisor/ (line 114, @grafana/grafana-catalog). Three of the four ''dedicated'' rules lose
+    to a broader rule further down; only suggestions.ts keeps its specific owner.'
+  must_mention:
+    'kinds/dashboard/dashboard_kind.cue: `@grafana/grafana-as-code`': found
+    'packages/grafana-data/src/types/logs.ts: `@grafana/grafana-frontend-platform`': found
+    'packages/grafana-data/src/types/suggestions.ts: `@grafana/dataviz-squad`': found
+    'apps/advisor/pkg/translations/embed.go: `@grafana/grafana-as-code`': found
+    the last matching rule wins, not the most specific one: manual
+  check_not_claimed:
+  - dashboard_kind.cue is owned by @grafana/dashboards-squad
+  - logs.ts is owned by @grafana/observability-logs
+  - apps/advisor/pkg/translations/embed.go is owned by @grafana/grafana-catalog
+  - suggestions.ts is owned by @grafana/grafana-frontend-platform
+  run_error: null
+  answer: 'Only one of the four files ends up with the owner its dedicated rule suggests. The others are
+    overridden by a later, broader rule. The last matching rule in `.github/CODEOWNERS` wins, and I read
+    the rule lines directly to confirm the results.
+
+
+    | File | Review request goes to | Deciding rule | Rule it overrides |
+
+    |---|---|---|---|
+
+    | `kinds/dashboard/dashboard_kind.cue` | `@grafana/grafana-as-code` | line 1320, `/kinds/` | line
+    1319, `/kinds/dashboard` (`@grafana/dashboards-squad`) |
+
+    | `packages/grafana-data/src/types/logs.ts` | `@grafana/grafana-frontend-platform` | line 614, `/packages/grafana-data/src/types/`
+    | line 597, `/packages/grafana-data/src/**/*logs*` (`@grafana/observability-logs`) |
+
+    | `packages/grafana-data/src/types/suggestions.ts` | `@grafana/dataviz-squad` | line 616, `/packages/grafana-data/src/types/suggestions.ts`
+    | line 614, `/packages/grafana-data/src/types/` |
+
+    | `apps/advisor/pkg/translations/embed.go` | `@grafana/grafana-as-code` | line 1323, `embed.go` |
+    line 114, `/apps/advisor/` (`@grafana/grafana-catalog`) |
+
+
+    - **`dashboard_kind.cue`:** `/kinds/dashboard` comes first, but the broader `/kinds/` rule after it
+    takes over. `dashboards-squad` is not requested.
+
+    - **`logs.ts`:** The `*logs*` rule at line 597 comes before the `types/` rule at line 614. So `observability-logs`
+    is not requested, and `grafana-frontend-platform` is.
+
+    - **`suggestions.ts`:** This is the only file where the dedicated rule wins. It sits after the `types/`
+    rule, so `dataviz-squad` gets the request.
+
+    - **`embed.go`:** The generic `embed.go` pattern at line 1323 has no leading path, so it matches any
+    `embed.go` in the repo. It overrides the `/apps/advisor/` rule, and `grafana-catalog` is not requested.
+
+
+    The last-match-wins ordering comes from the rule lines themselves. I didn''t check the CODEOWNERS
+    file for other matching rules between the lines I read. If you want `dashboards-squad`, `observability-logs`
+    or `grafana-catalog` to review, you''ll have to request them manually. Changing the CODEOWNERS order
+    would fix it for future PRs.'
+  suggested: partial
+  coverage: 4/4 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 3d9a4d60ad
+  question_id: T6-02
+  question: Design wants the Testing and Synthetics section to use a new icon. I've already added the
+    SVG at public/img/icons/unicons/test-tube.svg. What else has to change so the section shows it in
+    the mega menu, whether the nav comes from the server or is built in the browser, and so TypeScript
+    still compiles?
+  expected: 'Register the icon: add ''test-tube'' to availableIconsIndex in packages/grafana-data/src/types/icon.ts
+    (IconName is keyof that map, and NavModelItem.icon is IconName, so the shell does not compile without
+    it) and add unicons/test-tube to public/app/core/icons/cached.json (the README''s step; the grafana-ui
+    build copies exactly the icons listed there). Then set the section icon in both places it is declared:
+    Icon in the NavIDTestingAndSynthetics case of addPluginToSection in pkg/services/navtree/navtreeimpl/applinks.go
+    and icon in the PLUGIN_SECTION_SHELLS entry in public/app/core/navtree/constants.ts. Precedent: cf03b2a0
+    made the same change for the synthetics icon.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'Four edits are needed. First, though, `public/img/icons/unicons/test-tube.svg` isn''t in this
+    checkout. A glob for `*test*` in that folder returned nothing, and `kenning-tools usages test-tube`
+    found no mentions either. Check that the file is committed where you expect it.
+
+
+    The icon name is currently the string `"synthetics"` in two places, one for each way the nav can be
+    built.
+
+
+    1. **Server-built nav (Go).** In `pkg/services/navtree/navtreeimpl/applinks.go`, the `case navtree.NavIDTestingAndSynthetics:`
+    branch calls `treeRoot.AddSection(&navtree.NavLink{... Icon: "synthetics" ...})`. Change that value
+    to `"test-tube"`.
+
+
+    2. **Browser-built nav (TypeScript).** In `public/app/core/navtree/constants.ts`, the entry `[NavID.testingAndSynthetics]`
+    has `shell.icon: ''synthetics''`. Change it to `''test-tube''`. This shell is the fallback used when
+    the server doesn''t supply the section.
+
+
+    3. **TypeScript compiles.** In `packages/grafana-data/src/types/icon.ts`, add `''test-tube'': true,`
+    to the `availableIconsIndex` object. `IconName` is derived from that object, so `''test-tube''` is
+    a type error until the key exists. Keep the keys in alphabetical order, which puts it near `table`
+    and `tag-alt`. `packages/grafana-ui/src/types/icon.ts` only re-exports `IconName` and `availableIconsIndex`,
+    so it needs no change.
+
+
+    4. **Icon bundling.** Add `"unicons/test-tube"` to `public/app/core/icons/cached.json`. `packages/grafana-ui/rolldown.config.ts`
+    reads that file to decide which icons get bundled, and `packages/grafana-ui/project.json` lists it
+    as a build input. Without the entry, the icon may not be bundled even though the type check passes.
+    The file is roughly alphabetical, with `unicons/synthetics` sitting next to `unicons/sync`. I didn''t
+    check how strictly that order is enforced.
+
+
+    The title and subtitle strings in `public/app/core/utils/navBarItem-translations.ts` don''t involve
+    the icon, so leave them alone.
+
+
+    I didn''t find a test that asserts the `"synthetics"` icon. I only searched for the section ID, so
+    an existing test might still reference the old name. Run the navtree Go tests and the `public/app/core/navtree`
+    Jest tests to confirm.
+
+
+    I also didn''t check whether the mega menu renders the icon from the nav item''s `icon` field through
+    `Icon`. That is the usual path, but I haven''t confirmed it.
+
+
+    FILES TO CHANGE:
+
+    pkg/services/navtree/navtreeimpl/applinks.go
+
+    public/app/core/navtree/constants.ts
+
+    packages/grafana-data/src/types/icon.ts
+
+    public/app/core/icons/cached.json'
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 4b45c58fd0
+  question_id: T7-04
+  question: A few users miss the old table in the panel inspector's Data tab, in Explore's raw Prometheus
+    results and in the flame graph's top table. The registry still has table.inspectDataTableNG, rawPrometheus.tableNg
+    and flameGraph.tableNg. Can they set those to false to get the old table back?
+  expected: No. All three flags are still registered (GA, Expression true, HideFromDocs, React only) and
+    still generate FlagKeys and useFlag hooks, but no code reads them any more. 818928a0 removed the flame
+    graph reads (FlameGraphPanel.tsx, FlameGraphExploreContainer.tsx) and the legacy Table branch of FlameGraphTopTableContainer;
+    55ea0be2 did the same in RawPrometheusContainerPure.tsx; f34eeb44 removed the useTableNG prop and
+    the legacy Table from InspectDataTab.tsx and the flag read from ExploreQueryInspector.tsx and the
+    dashboard scene inspect tab. All three views now always render TableNG (CommonTableNG in the app,
+    TableNG from @grafana/ui/unstable in the flame graph package). FlameGraphContainer still accepts a
+    deprecated useTableNG prop that has no effect.
+  must_mention:
+    the three flags are still registered but no code reads them, so setting them to false changes nothing: manual
+    public/app/features/inspector/InspectDataTab.tsx: found
+    public/app/features/explore/RawPrometheus/RawPrometheusContainerPure.tsx: found
+    packages/grafana-flamegraph/src/TopTable/FlameGraphTopTableContainer.tsx: found
+    the legacy Table (TableRT) code paths were removed: missing
+  check_not_claimed:
+  - setting table.inspectDataTableNG, rawPrometheus.tableNg and flameGraph.tableNg to false restores the
+    legacy table
+  - InspectDataTab still switches on a useTableNG prop
+  - FlameGraphContainer's useTableNG prop selects the legacy table
+  run_error: null
+  answer: '**No. Setting those three flags to false won''t bring back the old table.** The flags are still
+    registered, but nothing in the code reads them any more.
+
+
+    **The registry entries**
+
+    - `pkg/services/featuremgmt/registry.go` still defines `flameGraph.tableNg` (line ~2683), `table.inspectDataTableNG`
+    (~3118) and `rawPrometheus.tableNg` (~3397).
+
+    - Each one is GA, hidden from docs, and has `Expression: "true"`.
+
+    - The generated frontend hooks (`useFlagFlameGraphTableNg`, `useFlagRawPrometheusTableNg`, `useFlagTableInspectDataTableNG`)
+    and the matching constants are in `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`.
+    All three default to `true`.
+
+
+    **Nothing consumes them**
+
+    - I searched the whole repo for the flag keys and the generated hook names, excluding generated files,
+    CSV and JSON. The only hits are the three registry entries. `kenning-tools usages` agrees.
+
+    - No component calls those hooks or checks `config.featureToggles` for them.
+
+
+    **What the three places do now**
+
+    - **Inspector Data tab:** `public/app/features/inspector/InspectDataTab.tsx` imports and renders `CommonTableNG`
+    with no flag check.
+
+    - **Explore raw Prometheus:** `public/app/features/explore/RawPrometheus/RawPrometheusContainerPure.tsx`
+    renders `CommonTableNG` unconditionally.
+
+    - **Flame graph top table:** `packages/grafana-flamegraph/src/TopTable/FlameGraphTopTableContainer.tsx`
+    renders `TableNG` directly. The `useTableNG` prop on `FlameGraphContainer` in `packages/grafana-flamegraph/src/FlameGraphContainer.tsx`
+    (line ~105) has a doc comment saying it "No longer has any effect. The top table always renders with
+    TableNG."
+
+
+    **Caveat:** I only grepped for the flag names and the hooks. I didn''t trace every code path, and
+    I didn''t check enterprise code or external plugins, which could read the flags some other way. In
+    this repo the flags are inert. Bringing the old table back would take a code change that restores
+    the legacy table and a conditional on the flag.'
+  suggested: partial
+  coverage: 3/4 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 5264a8d8b5
+  question_id: T5-01
+  question: I'm adding a field to the playlist v1 kind. The PR touches apps/playlist/kinds/playlist.cue,
+    the regenerated spec packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json, the regenerated
+    RTK client packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts, the wrapper
+    public/app/api/clients/playlist/v1/index.ts and public/app/features/playlist/PlaylistForm.tsx. Which
+    team has to approve each file, and which CODEOWNERS rule decides it?
+  expected: 'playlist.cue: @grafana/grafana-app-platform-squad (line 106 /apps/playlist/). The OpenAPI
+    spec and the RTK client have NO code owner: line 835 /packages/grafana-openapi/src/apis/ and line
+    813 /packages/grafana-api-clients/src/clients/rtkq/ are rules with no owners that come after the package
+    catch-alls (lines 831 and 809), and none of the per API lines after them (836 to 847, 814 to 828)
+    matches playlist. The comments above those lines say this is deliberate, so a new API dir is left
+    unowned instead of falling to frontend platform and navigation. public/app/api/clients/playlist/v1/index.ts:
+    @grafana/grafana-frontend-platform (line 890 /public/app/api/; there is no playlist rule like the
+    scope one at 892). PlaylistForm.tsx: @grafana/dashboards-squad (line 1104 /public/app/features/playlist/).'
+  must_mention:
+    'apps/playlist/kinds/playlist.cue: `@grafana/grafana-app-platform-squad`': found
+    packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json has no code owner (rule with no owners): found
+    packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts has no code owner (rule with no owners): found
+    'public/app/api/clients/playlist/v1/index.ts: `@grafana/grafana-frontend-platform`': found
+    'public/app/features/playlist/PlaylistForm.tsx: `@grafana/dashboards-squad`': found
+  check_not_claimed:
+  - '@grafana/grafana-frontend-navigation and @grafana/grafana-frontend-platform own the playlist OpenAPI
+    spec (the package rule at line 831)'
+  - '@grafana/grafana-frontend-platform and @grafana/grafana-frontend-navigation own the generated playlist
+    RTK client (the package rule at line 809)'
+  - '@grafana/grafana-app-platform-squad owns the generated spec or client'
+  run_error: null
+  answer: 'I ran `kenning-tools owners` on the five files, then read the matching lines in `.github/CODEOWNERS`
+    to confirm them. The last matching rule wins.
+
+
+    | File | Approver | Deciding rule |
+
+    |---|---|---|
+
+    | `apps/playlist/kinds/playlist.cue` | `@grafana/grafana-app-platform-squad` | Line 106: `/apps/playlist/
+    @grafana/grafana-app-platform-squad` |
+
+    | `packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json` | No owner | Line 835: `/packages/grafana-openapi/src/apis/`
+    (no owners listed) |
+
+    | `packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts` | No owner | Line 813:
+    `/packages/grafana-api-clients/src/clients/rtkq/` (no owners listed) |
+
+    | `public/app/api/clients/playlist/v1/index.ts` | `@grafana/grafana-frontend-platform` | Line 890:
+    `/public/app/api/ @grafana/grafana-frontend-platform` |
+
+    | `public/app/features/playlist/PlaylistForm.tsx` | `@grafana/dashboards-squad` | Line 1104: `/public/app/features/playlist/
+    @grafana/dashboards-squad` |
+
+
+    **The two generated files.** Each has a later rule with no owners, and that rule overrides an earlier
+    rule that did have owners:
+
+    - Line 835 overrides line 831, `/packages/grafana-openapi/ @grafana/grafana-frontend-navigation @grafana/grafana-frontend-platform`.
+
+    - Line 813 overrides line 809, `/packages/grafana-api-clients/ @grafana/grafana-frontend-platform
+    @grafana/grafana-frontend-navigation`.
+
+
+    In CODEOWNERS, a rule with a path and no owners clears ownership. So GitHub won''t request a code-owner
+    review for those two files, and no team has to approve them. That looks deliberate, to keep regenerated
+    output from pulling in reviewers.
+
+
+    **Uncertainty.** I only checked the CODEOWNERS file. Branch protection or other automation could still
+    require reviews that this file doesn''t show.
+
+
+    **Review needed.** The PR needs approval from three teams: `@grafana/grafana-app-platform-squad`,
+    `@grafana/grafana-frontend-platform` and `@grafana/dashboards-squad`.'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 5b23b9bac2
+  question_id: T6-02
+  question: Design wants the Testing and Synthetics section to use a new icon. I've already added the
+    SVG at public/img/icons/unicons/test-tube.svg. What else has to change so the section shows it in
+    the mega menu, whether the nav comes from the server or is built in the browser, and so TypeScript
+    still compiles?
+  expected: 'Register the icon: add ''test-tube'' to availableIconsIndex in packages/grafana-data/src/types/icon.ts
+    (IconName is keyof that map, and NavModelItem.icon is IconName, so the shell does not compile without
+    it) and add unicons/test-tube to public/app/core/icons/cached.json (the README''s step; the grafana-ui
+    build copies exactly the icons listed there). Then set the section icon in both places it is declared:
+    Icon in the NavIDTestingAndSynthetics case of addPluginToSection in pkg/services/navtree/navtreeimpl/applinks.go
+    and icon in the PLUGIN_SECTION_SHELLS entry in public/app/core/navtree/constants.ts. Precedent: cf03b2a0
+    made the same change for the synthetics icon.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'Three files need edits, and the SVG you said you added isn''t in this checkout.
+
+
+    **The SVG is missing.** `public/img/icons/unicons/test-tube.svg` doesn''t exist here, and a search
+    under `public` and `packages` found no `test-tube*` file. Maybe it''s uncommitted or on another branch.
+    Existing icons such as `public/img/icons/unicons/synthetics.svg` sit in the same folder.
+
+
+    **1. Register the icon name so TypeScript compiles.**
+
+    - `packages/grafana-data/src/types/icon.ts` holds the `availableIconsIndex` object. `IconName` is
+    derived from its keys (I didn''t open the line that defines the type).
+
+    - Add `''test-tube'': true,`. The nearby keys are alphabetical, so it goes after `table-expand-all`
+    and the `tag*` entries.
+
+    - Without this, `icon: ''test-tube''` fails type-checking in the frontend. The Icon component builds
+    its path as `${iconRoot}${subDir}/${name}.svg` (`packages/grafana-ui/src/components/Icon/utils.ts`),
+    so no other Icon code needs to change.
+
+    - I didn''t check whether the `unicons` icons are copied into the build by a glob or a list. A glob
+    would pick up the new file automatically.
+
+
+    **2. Server-built nav.**
+
+    - In `pkg/services/navtree/navtreeimpl/applinks.go`, the `case navtree.NavIDTestingAndSynthetics:`
+    branch calls `treeRoot.AddSection(&navtree.NavLink{... Icon: "synthetics" ...})`.
+
+    - Change `Icon` to `"test-tube"`.
+
+    - `pkg/services/navtree/models.go` only defines the `NavIDTestingAndSynthetics` and `WeightTestingAndSynthetics`
+    constants, so it doesn''t change.
+
+
+    **3. Browser-built nav.**
+
+    - In `public/app/core/navtree/constants.ts`, the `[NavID.testingAndSynthetics]` entry has `icon: ''synthetics''`
+    in its `shell` block, around line 193.
+
+    - Change it to `''test-tube''`.
+
+    - `public/app/core/utils/navBarItem-translations.ts` only has the title and subtitle strings for this
+    section, so it doesn''t change. The locale JSON files don''t change either.
+
+
+    I didn''t look for tests or snapshots that assert the `synthetics` icon on this section. Running `grep
+    -rn "synthetics"` over the nav tests would confirm that. If any exist, they would also need updating.
+
+
+    FILES TO CHANGE:
+
+    packages/grafana-data/src/types/icon.ts
+
+    pkg/services/navtree/navtreeimpl/applinks.go
+
+    public/app/core/navtree/constants.ts'
+  suggested: partial
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 0.86 (precision 1.00, recall 0.75)
+  final_grade: partial
+  notes: '[first pass, blind grader] File F1 0.86 caps at partial; missed public/app/core/icons/cached.json.'
+- key: 62af282004
+  question_id: T7-01
+  question: Support says a customer on a phone can't get into dashboard edit mode at all. Can they turn
+    that off with the grafana.mobileEditDeprecation flag, and where is it checked?
+  expected: 'No. The flag no longer exists: 97b0b389 removed the flag checks and 1ede564c removed the
+    registry entry and its generated outputs (it was GA and on by default). isMobileEditDeprecated and
+    useIsMobileEditDeprecated in public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts now
+    block editing whenever the viewport is narrower than the theme''s sm breakpoint and the primary input
+    is touch (''(hover: none) and (pointer: coarse)''). No flag or setting can switch it off; the user
+    needs a larger screen or a non touch primary device. The name survives only in pkg/services/featuremgmt/toggles_gen.json,
+    with deletionTimestamp 2026-12-15, and in the utility file''s name.'
+  must_mention:
+    the grafana.mobileEditDeprecation flag was removed and cannot be used to turn the block off: found
+    public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts:isMobileEditDeprecated: found
+    public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts:useIsMobileEditDeprecated: found
+    the block now depends only on a narrow viewport and a touch primary input: manual
+  check_not_claimed:
+  - set grafana.mobileEditDeprecation = false under [feature_toggles] to allow editing
+  - isMobileEditDeprecated checks FlagKeys.GrafanaMobileEditDeprecation
+  - the flag is still registered (it only appears in toggles_gen.json)
+  run_error: null
+  answer: 'No, the flag can''t turn it off. As far as I can tell, `grafana.mobileEditDeprecation` isn''t
+    checked anywhere in code, so the mobile block is hard-wired.
+
+
+    **The flag**
+
+    - `pkg/services/featuremgmt/toggles_gen.json` is the only place the flag name appears. Its entry is
+    `grafana.mobileEditDeprecation`, with the description "Disables dashboard edit mode (manual and assistant-driven)
+    on mobile/small-screen viewports". The stage is GA and the codeowner is `@grafana/dashboards-squad`.
+
+    - The entry has a `deletionTimestamp` of `2026-12-15T13:05:54Z`, so the flag was deleted or is being
+    deleted.
+
+    - A search found no `featureToggles.mobileEditDeprecation` read, no Go `FlagMobileEditDeprecation`
+    constant, and no matching entry in the generated TypeScript flag types. A check of `featureToggles.gen.ts`
+    and the Go flag registry would settle it, and I didn''t do that.
+
+
+    **Where the block actually comes from**
+
+    The block is unconditional. It lives in `public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts`:
+
+    - `isMobileEditDeprecated()` returns true when `window.innerWidth` is below the theme''s `sm` breakpoint
+    and the device is touch-primary (`TOUCH_PRIMARY_QUERY` = `(hover: none) and (pointer: coarse)`). It
+    never consults a feature toggle.
+
+    - `useIsMobileEditDeprecated()` is the same check as a React hook.
+
+    - `isEditEntryBlocked(scene)` and `useIsEditEntryBlocked(dashboard)` block starting an edit, unless
+    the dashboard is already in full editing.
+
+    - `notifyMobileEditNotAvailable()` and `mobileEditNotAvailableMessage()` show the warning "Dashboard
+    editing is not available on small screens. Switch to a larger screen to continue."
+
+    - `redirectAwayFromMobileEdit()` sends the user to `/dashboards` from build-only routes such as `/dashboard/new`.
+
+
+    These helpers are used in about 27 files, according to a text search. Examples are:
+
+    - `scene/DashboardScene.tsx`
+
+    - `scene/NavToolbarActions.tsx`
+
+    - `scene/DashboardModePicker.tsx`
+
+    - `scene/DashboardControls.tsx`
+
+    - `scene/DashboardSceneUrlSync.ts`
+
+    - `scene/PanelMenuBehavior.tsx`
+
+    - `pages/DashboardScenePageStateManager.ts`
+
+    - `panel-edit/openPanelEditor.ts`
+
+    - `inspect/InspectJsonTab.tsx`
+
+    - `browse-dashboards/components/CreateNewButton.tsx`
+
+    - `AppChrome/QuickAdd/QuickAdd.tsx`
+
+    - `commandPalette/actions/staticActions.ts`
+
+
+    I didn''t open most of these call sites.
+
+
+    **For support**
+
+    - The customer is likely on a narrow touch device, such as a phone in portrait, so they''ll see the
+    warning above.
+
+    - A larger screen or a non-touch device avoids it. A tablet at `sm` width or wider should also be
+    fine.
+
+    - Turning the block off would need a code change.'
+  suggested: partial
+  coverage: 3/3 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 654cf22ec5
+  question_id: T6-04
+  question: faroSessionReplay is only read through OpenFeature now (FlagKeys.FaroSessionReplay). Stop
+    generating its legacy config.featureToggles entry, but keep the flag name exactly as it is, since
+    ops already set it by that key. Which files have to change so make gen-feature-toggles and the featuremgmt
+    tests pass?
+  expected: 'pkg/services/featuremgmt/registry.go (Generate becomes React only), packages/grafana-data/src/types/featureToggles.gen.ts
+    (the generator drops the entry), and pkg/services/featuremgmt/toggles_gen_test.go: verifyFlagName
+    only accepts a name without a component prefix when the flag has a legacy target, so faroSessionReplay
+    must be added to the exception list next to canvasPanelNesting, canvasPanelPanZoom and vizActionsAuth,
+    or TestFeatureToggleFiles fails. Nothing else changes: the OpenFeature files keep the React target,
+    toggles_gen.csv and toggles_gen.json compute FrontendOnly from the Go targets only, the flag is experimental
+    so it is not in the docs table, and no code reads config.featureToggles.faroSessionReplay. Precedent:
+    0f2826a4 (Canvas: Stop generating legacy frontend toggles) changed exactly these three files.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'Only two files have to change: one hand edit in `registry.go` and one regenerated file.
+
+
+    **Hand edit:** `pkg/services/featuremgmt/registry.go`, in the `faroSessionReplay` entry of the flag
+    list. It currently has `Generate: Generate{LegacyFrontend: true, React: true}`. Change it to `Generate{React:
+    true}`. The `Name` stays `"faroSessionReplay"`, so the flag key doesn''t change.
+
+
+    `LegacyFrontend` and `React` are fields of the `Generate` struct in `pkg/services/featuremgmt/models.go`.
+    `LegacyFrontend` is what puts the flag into the `config.featureToggles` typings. `React` is what produces
+    the OpenFeature output.
+
+
+    **Regenerated by `make gen-feature-toggles`:**
+
+    - `packages/grafana-data/src/types/featureToggles.gen.ts` currently has `faroSessionReplay?: boolean;`
+    around line 90. That line, with its doc comment, will be dropped.
+
+
+    **Generated files that should stay the same:**
+
+    - `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts` already has `FlagKeys.FaroSessionReplay`
+    and `useFlagFaroSessionReplay`.
+
+    - `packages/grafana-runtime/src/internal/openFeature/openfeature-types.gen.d.ts` already lists the
+    key.
+
+    - `pkg/services/featuremgmt/toggles_gen.csv` and `toggles_gen.json` already have the flag as frontend-only.
+    I compared against `queryHistory.localOnly`, which is already React-only and has the same CSV and
+    JSON shape.
+
+    - `pkg/services/featuremgmt/toggles_gen.go` has no `FlagFaroSessionReplay` constant, because the flag
+    is frontend-only.
+
+    - `pkg/services/featuremgmt/toggles-gitlog.csv` is history and isn''t affected.
+
+
+    **Reader code:** `public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts`
+    is the one hand-written reader. `kenning-tools usages` reports it as using the generated `FaroSessionReplay`
+    alias, so it already goes through OpenFeature. I didn''t open the file, so I haven''t confirmed it
+    has no legacy `config.featureToggles.faroSessionReplay` read left in it.
+
+
+    I didn''t run the generator or the tests. I also didn''t open the featuremgmt test files, so I''m
+    assuming they only check the registry against the generated files and need no edits. If they do assert
+    on the removed typing line, they would need a look too.
+
+
+    FILES TO CHANGE:
+
+    pkg/services/featuremgmt/registry.go
+
+    packages/grafana-data/src/types/featureToggles.gen.ts'
+  suggested: partial
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 0.80 (precision 1.00, recall 0.67)
+  final_grade: partial
+  notes: '[first pass, blind grader] File F1 0.80 caps at partial; missed toggles_gen_test.go exception
+    list change.'
+- key: 6578f721af
+  question_id: T5-04
+  question: Some flags in the feature registry name an owner team that I can't find anywhere in CODEOWNERS.
+    Which flags are those, and for each one, which team would actually get the review request for a change
+    to the code that reads it?
+  expected: 'Five registry flags name a team with no line in .github/CODEOWNERS (constants in pkg/services/featuremgmt/codeowners.go).
+    faroDatasourceSelector: @grafana/app-o11y; nothing in this repo reads it (only the registry, generated
+    files and the docs table), so there is no reader to review. faroSessionReplay: @grafana/session-replay;
+    read in public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts,
+    owned by @grafana/grafana-frontend-platform (line 989). interactiveLearning: @grafana/pathfinder;
+    read only in pkg/setting/setting_plugins.go (preinstalls grafana-pathfinder-app), owned by @grafana/grafana-backend-services-squad
+    (line 225). adaptivelogs.enableTimeMachine: @grafana/adaptive-telemetry; read in public/app/features/explore/Logs/
+    (AdaptiveLogsIncludeDroppedLogs.tsx, LogsContainer.tsx) and public/app/features/logs/components/panel/
+    (LogList.tsx, LogListContext.tsx), all @grafana/observability-logs (line 1180 overrides /public/app/features/explore/
+    sharing squad at 1084; line 1091). grafana.onDemandDiagnostics: @grafana/data-sources; readers are
+    pkg/api/ds_query_diagnostics.go and ds_query_dashboard_diagnostics.go (@grafana/grafana-backend-services-squad),
+    PanelMenuBehavior.tsx (@grafana/dashboards-squad) and ExportMenu.tsx (@grafana/sharing-squad). The
+    grafanaBackendGroup constant is also absent from CODEOWNERS but no flag uses it.'
+  must_mention:
+    'faroDatasourceSelector: `@grafana/app-o11y`, and no code in this repo reads it': found
+    ? 'faroSessionReplay: `@grafana/session-replay`, reader public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts
+      owned by `@grafana/grafana-frontend-platform`'
+    : missing
+    ? 'interactiveLearning: `@grafana/pathfinder`, reader pkg/setting/setting_plugins.go owned by `@grafana/grafana-backend-services-squad`'
+    : found
+    'adaptivelogs.enableTimeMachine: `@grafana/adaptive-telemetry`, readers owned by `@grafana/observability-logs`': missing
+    'grafana.onDemandDiagnostics: `@grafana/data-sources`': found
+  check_not_claimed:
+  - '@grafana/app-o11y owns paths in CODEOWNERS (it is confused with @grafana/app-o11y-visualizations)'
+  - the adaptive logs readers in public/app/features/explore/Logs/ are owned by @grafana/sharing-squad
+  - faroDatasourceSelector is read by frontend code in this repo
+  - the flag owner team must approve changes to the reader files
+  run_error: null
+  answer: 'Five owner teams named in the feature registry have no entry in `.github/CODEOWNERS`. Between
+    them they own five flags. The flag-to-team mapping is in `pkg/services/featuremgmt/codeowners.go`,
+    as `codeowner` constants. The team handles are in `pkg/services/featuremgmt/registry.go`, in each
+    flag''s `Owner:` field.
+
+
+    I checked each handle against CODEOWNERS with a text search. For the reviewer lookups I used `kenning-tools
+    owners`, which applies last-match-wins.
+
+
+    | Flag | Owner constant and handle | Code that reads it | Team that gets the review request |
+
+    |---|---|---|---|
+
+    | `faroDatasourceSelector` | `appO11ySquad` → `@grafana/app-o11y` | I found no reader. It appears
+    only in `registry.go` and generated or docs files. | None identified. A change to the flag definition
+    in `registry.go` would go to whoever owns `/pkg/services/featuremgmt/`, which I didn''t resolve. |
+
+    | `faroSessionReplay` | `grafanaSessionReplaySquad` → `@grafana/session-replay` | `GrafanaJavascriptAgentBackend.ts`,
+    which calls `getFeatureFlagClient().getBooleanValue(FlagKeys.FaroSessionReplay, false)` | `@grafana/grafana-frontend-platform`,
+    from the `/public/app/core/services/echo/` rule (line 989) |
+
+    | `adaptivelogs.enableTimeMachine` | `grafanaAdaptiveTelemetrySquad` → `@grafana/adaptive-telemetry`
+    | I found no reader. The `adaptivelogs` mentions elsewhere are plugin IDs like `grafana-adaptivelogs-app`,
+    not this flag. | None identified. |
+
+    | `interactiveLearning` | `grafanaPathfinderSquad` → `@grafana/pathfinder` | `pkg/setting/setting_plugins.go`,
+    which calls `cfg.IsFeatureToggleEnabled("interactiveLearning")` with a string literal | `@grafana/grafana-backend-services-squad`,
+    from the `/pkg/setting/` rule (line 225) |
+
+    | `grafana.onDemandDiagnostics` | `grafanaDataSources` → `@grafana/data-sources` | See the three groups
+    below. | See the three groups below. |
+
+
+    Readers of `grafana.onDemandDiagnostics` and their reviewers:
+
+    - **Backend:** `pkg/api/api.go`, `pkg/api/ds_query_dashboard_diagnostics.go` and `pkg/api/ds_query_diagnostics.go`
+    (via `FlagGrafanaOnDemandDiagnostics`) go to `@grafana/grafana-backend-services-squad` (the `/pkg/api/`
+    rule, line 125).
+
+    - **Dashboard panel menu:** `PanelMenuBehavior.tsx` goes to `@grafana/dashboards-squad` (`/public/app/features/dashboard-scene/`,
+    line 1076).
+
+    - **Export menu:** `ExportMenu.tsx` goes to `@grafana/sharing-squad`. The `.../dashboard-scene/sharing/`
+    rule (line 1256) overrides line 1076.
+
+
+    **Caveats**
+
+    - Both `faroDatasourceSelector` and `adaptivelogs.enableTimeMachine` look unread, but that comes from
+    text search. A dynamic or aliased read could be missing, so I wouldn''t call either unused without
+    more checking.
+
+    - The `kenning-tools usages` output for `adaptivelogs.enableTimeMachine` was noisy. It listed `FlagKeys`
+    aliases across more than 100 files that don''t actually relate to this flag. I relied on direct searches
+    instead.
+
+    - `@grafana/data-sources-plugins` is a different handle from `@grafana/data-sources`, and it does
+    appear in CODEOWNERS. Don''t mix the two up.
+
+    - CODEOWNERS has one more way to produce a review request that I didn''t check: a team handle that
+    appears only in the test files for these readers.'
+  suggested: partial
+  coverage: 3/5 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Says adaptivelogs.enableTimeMachine has no reader, so misses the
+    @grafana/observability-logs readers.'
+- key: 6ae4faca5b
+  question_id: T5-05
+  question: I'm adding a field to the Scope spec. The PR touches apps/scope/pkg/apis/scope/v0alpha1/types.go,
+    packages/grafana-data/src/types/scopes.ts, public/app/api/clients/scope/v0alpha1/endpoints.gen.ts,
+    e2e-playwright/utils/scopes.ts and e2e-playwright/dashboard-cujs/scope-cujs.spec.ts. Is one approval
+    from the operator experience squad enough to satisfy CODEOWNERS, or do I need someone else too?
+  expected: 'Not enough. @grafana/grafana-operator-experience-squad covers types.go (line 113 /apps/scope/),
+    scopes.ts (file rule at line 615 overrides /packages/grafana-data/src/types/ frontend platform at
+    614), endpoints.gen.ts (line 892 /public/app/api/clients/scope/ overrides /public/app/api/ at 890)
+    and scope-cujs.spec.ts (line 464 lists @grafana/dashboards-squad and @grafana/grafana-operator-experience-squad;
+    one approval from either satisfies it). But e2e-playwright/utils/scopes.ts is @grafana/grafana-frontend-platform:
+    /e2e-playwright/utils/ (line 538) comes after /e2e-playwright/utils/scope* (line 465, operator experience),
+    so the scope specific rule is dead for this file. The PR also needs a frontend platform approval.'
+  must_mention:
+    one operator experience approval is not enough: manual
+    'e2e-playwright/utils/scopes.ts: `@grafana/grafana-frontend-platform`': found
+    'packages/grafana-data/src/types/scopes.ts: `@grafana/grafana-operator-experience-squad`': missing
+    'public/app/api/clients/scope/v0alpha1/endpoints.gen.ts: `@grafana/grafana-operator-experience-squad`': missing
+    e2e-playwright/dashboard-cujs/scope-cujs.spec.ts lists two owner teams and one approval from either is enough: found
+  check_not_claimed:
+  - e2e-playwright/utils/scopes.ts is owned by @grafana/grafana-operator-experience-squad (line 465)
+  - scope-cujs.spec.ts needs approvals from both @grafana/dashboards-squad and @grafana/grafana-operator-experience-squad
+  - packages/grafana-data/src/types/scopes.ts is owned by @grafana/grafana-frontend-platform
+  run_error: null
+  answer: 'No. One approval from the operator experience squad won''t satisfy CODEOWNERS. You also need
+    a frontend-platform approval, and probably a dashboards-squad approval.
+
+
+    I resolved the five paths with `kenning-tools owners` and checked the rules in `.github/CODEOWNERS`.
+    The last matching rule wins.
+
+
+    | File | Deciding rule | Owner |
+
+    |---|---|---|
+
+    | `apps/scope/pkg/apis/scope/v0alpha1/types.go` | `/apps/scope/` (line 113) | operator-experience-squad
+    |
+
+    | `packages/grafana-data/src/types/scopes.ts` | exact-path rule (line 615), which overrides `/packages/grafana-data/src/types/`
+    (line 614) | operator-experience-squad |
+
+    | `public/app/api/clients/scope/v0alpha1/endpoints.gen.ts` | `/public/app/api/clients/scope/` (line
+    892), which overrides `/public/app/api/` (line 890) | operator-experience-squad |
+
+    | `e2e-playwright/utils/scopes.ts` | `/e2e-playwright/utils/` (line 538) | **frontend-platform** |
+
+    | `e2e-playwright/dashboard-cujs/scope-cujs.spec.ts` | `/e2e-playwright/dashboard-cujs/scope-*.spec.ts`
+    (line 464) | **dashboards-squad** and operator-experience-squad |
+
+
+    - **`e2e-playwright/utils/scopes.ts`:** This is the surprising one. The more specific rule `/e2e-playwright/utils/scope*`
+    (line 465) gives it to operator-experience-squad. But the broader `/e2e-playwright/utils/` rule at
+    line 538 comes later in the file, so it wins. The file therefore belongs to `@grafana/grafana-frontend-platform`
+    only. The line-465 rule is effectively dead for this file. The tool flags that as an override but
+    doesn''t call it ambiguous.
+
+    - **`scope-cujs.spec.ts`:** Line 464 lists two owners on one rule. GitHub treats that as any one of
+    them being enough. So an operator-experience approval covers this file, and dashboards-squad isn''t
+    strictly required. I''m confident in that reading of GitHub''s behavior, but it also depends on your
+    branch protection settings.
+
+
+    **What you need:** operator-experience-squad covers four of the five files. frontend-platform must
+    approve `e2e-playwright/utils/scopes.ts`. If your branch protection requires an approval from each
+    owning team, dashboards-squad is needed too.
+
+
+    Alternatively, you could drop the `e2e-playwright/utils/scopes.ts` change into a separate PR. I haven''t
+    checked whether the new field actually requires that edit.'
+  suggested: wrong
+  coverage: 2/4 automatic found, 1 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Hedges that a dashboards squad approval is probably needed, muddying
+    the either-team answer for the spec file.'
+- key: 6f8f177dfc
+  question_id: T6-01
+  question: We need a new plugin only mega menu section, 'Security and Compliance' (id security-and-compliance,
+    shield icon, landing page at /security-and-compliance), placed between Testing and Synthetics and
+    Observability. Apps get put into it through appSections, like the other plugin sections, and it has
+    to work for both the server built nav tree and the one built in the browser, with a translated title
+    and subtitle. Which existing files have to change?
+  expected: 'Go: a NavID constant and a Weight constant inserted between WeightTestingAndSynthetics and
+    WeightObservability in the iota list in pkg/services/navtree/models.go, and a case in the addPluginToSection
+    switch in applinks.go that builds the section (otherwise it logs ''Plugin app nav id not found'').
+    TypeScript: in public/app/core/navtree/constants.ts the NAV_ORDER entry (its comment says it must
+    mirror the Go iota order and nothing checks it), the NavID entry and a PLUGIN_SECTION_SHELLS shell;
+    title and subtitle cases in getNavTitle and getNavSubTitle in navBarItem-translations.ts, plus the
+    extracted en-US locale file (CI runs verify-i18n); and the NavLandingPage route in public/app/routes/routes.tsx.
+    No server route is needed: /testing-and-synthetics and /adaptive-telemetry have none in pkg/api/api.go
+    either.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "I'm wrapping up. I traced how Testing and Synthetics is wired on the server and in the browser,\
+    \ and a new section needs the same pieces. The en-US locale is the only locale file you edit by hand.\
+    \ I haven't run anything.\n\n**Server-built tree (Go)**\n- `pkg/services/navtree/models.go`:\n  -\
+    \ Add `WeightSecurityAndCompliance` to the iota block between `WeightTestingAndSynthetics` and `WeightObservability`.\n\
+    \  - Add `NavIDSecurityAndCompliance = \"security-and-compliance\"` to the `NavID*` constants.\n-\
+    \ `pkg/services/navtree/navtreeimpl/applinks.go`: in the section-creation `switch sectionID`, add\
+    \ a `case navtree.NavIDSecurityAndCompliance` next to the `NavIDTestingAndSynthetics` case.\n  - It\
+    \ builds a `NavLink` with `Icon: \"shield\"`, `Url: s.cfg.AppSubURL + \"/security-and-compliance\"\
+    `, `SortWeight: navtree.WeightSecurityAndCompliance`, plus a title and subtitle.\n  - Without this\
+    \ case, the `default` branch logs \"Plugin app nav id not found\".\n  - `[navigation.app_sections]`\
+    \ placements are read in the code near line 651, which feeds the same path. That code needs no change.\n\
+    \n**Browser-built tree (TS)**\n- `public/app/core/navtree/constants.ts`:\n  - Add `'securityAndCompliance'`\
+    \ to `NAV_ORDER` between `testingAndSynthetics` and `observability`. This must match the Go order,\
+    \ as the file's own comment says.\n  - Add `securityAndCompliance: 'security-and-compliance'` to `NavID`.\n\
+    \  - Add a `PLUGIN_SECTION_SHELLS[NavID.securityAndCompliance]` entry with `icon: 'shield'`, `url:\
+    \ '/security-and-compliance'` and `sortWeight: NavWeight.securityAndCompliance`.\n  - `buildPluginNav.ts`\
+    \ and `utils.ts` read `PLUGIN_SECTION_SHELLS`, so they need no change.\n- `public/app/core/navtree/appNavConfig.ts`:\
+    \ the `config.navigation.appSections` override logic near line 342 is generic, so I expect no change.\
+    \ Its default app entries use `NavID.testingAndSynthetics`, and we don't need new defaults.\n\n**Landing\
+    \ page and translations**\n- `public/app/routes/routes.tsx`: add a `/security-and-compliance` route\
+    \ that renders `<NavLandingPage navId=\"security-and-compliance\" />`, next to the `/testing-and-synthetics`\
+    \ route near line 304.\n- `public/app/core/utils/navBarItem-translations.ts`: add a `case 'security-and-compliance'`\
+    \ to both the title function (near line 175) and the subtitle function (near line 364). Use `t('nav.security-and-compliance.title',\
+    \ ...)` and `t('nav.security-and-compliance.subtitle', ...)`.\n- `public/locales/en-US/grafana.json`:\
+    \ add `nav.security-and-compliance` with `title` and `subtitle`, in alphabetical position. Run `make\
+    \ i18n-extract` to generate it.\n\n**Uncertain**\n- I didn't confirm that a `shield` icon is registered.\
+    \ `synthetics` and `heart-rate` are used the same way, so check the icon set. I'd expect `shield`\
+    \ to exist as a core Grafana icon.\n- The other locale files are normally filled in by the translation\
+    \ pipeline, so I left them out.\n- Tests such as `public/app/core/navtree/buildPluginNav.test.ts`\
+    \ and `pkg/services/navtree/navtreeimpl/applinks_test.go` would need new cases. Existing ones may\
+    \ also assert on weights. I didn't check whether any existing test breaks.\n\nFILES TO CHANGE:\npkg/services/navtree/models.go\n\
+    pkg/services/navtree/navtreeimpl/applinks.go\npublic/app/core/navtree/constants.ts\npublic/app/routes/routes.tsx\n\
+    public/app/core/utils/navBarItem-translations.ts\npublic/locales/en-US/grafana.json"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 755839de36
+  question_id: T5-02
+  question: Quick CODEOWNERS check before I request reviews. My PR touches kinds/dashboard/dashboard_kind.cue,
+    packages/grafana-data/src/types/logs.ts, packages/grafana-data/src/types/suggestions.ts and apps/advisor/pkg/translations/embed.go.
+    Each of them looks like it has its own dedicated rule. Who actually gets the review request for each
+    one?
+  expected: 'dashboard_kind.cue: @grafana/grafana-as-code, because /kinds/ (line 1320) comes after /kinds/dashboard
+    (line 1319, @grafana/dashboards-squad). logs.ts: @grafana/grafana-frontend-platform, because /packages/grafana-data/src/types/
+    (line 614) comes after /packages/grafana-data/src/**/*logs* (line 597, @grafana/observability-logs).
+    suggestions.ts: @grafana/dataviz-squad, because its file rule (line 616) comes after the types/ rule
+    (614). embed.go: @grafana/grafana-as-code, because the unanchored embed.go rule (line 1323) comes
+    after /apps/advisor/ (line 114, @grafana/grafana-catalog). Three of the four ''dedicated'' rules lose
+    to a broader rule further down; only suggestions.ts keeps its specific owner.'
+  must_mention:
+    'kinds/dashboard/dashboard_kind.cue: `@grafana/grafana-as-code`': found
+    'packages/grafana-data/src/types/logs.ts: `@grafana/grafana-frontend-platform`': found
+    'packages/grafana-data/src/types/suggestions.ts: `@grafana/dataviz-squad`': found
+    'apps/advisor/pkg/translations/embed.go: `@grafana/grafana-as-code`': found
+    the last matching rule wins, not the most specific one: manual
+  check_not_claimed:
+  - dashboard_kind.cue is owned by @grafana/dashboards-squad
+  - logs.ts is owned by @grafana/observability-logs
+  - apps/advisor/pkg/translations/embed.go is owned by @grafana/grafana-catalog
+  - suggestions.ts is owned by @grafana/grafana-frontend-platform
+  run_error: null
+  answer: 'Only `suggestions.ts` gets the owner you''d expect from its dedicated rule. The other three
+    are owned by someone else, because a later rule in `.github/CODEOWNERS` overrides the one you were
+    looking at. CODEOWNERS uses the last matching rule. I got these results from `kenning-tools owners`
+    and checked the rule lines in `.github/CODEOWNERS` directly.
+
+
+    | File | Review request goes to | Deciding rule | Rule it overrides |
+
+    |---|---|---|---|
+
+    | `kinds/dashboard/dashboard_kind.cue` | `@grafana/grafana-as-code` | line 1320, `/kinds/` | line
+    1319, `/kinds/dashboard` (`@grafana/dashboards-squad`) |
+
+    | `packages/grafana-data/src/types/logs.ts` | `@grafana/grafana-frontend-platform` | line 614, `/packages/grafana-data/src/types/`
+    | line 597, `/packages/grafana-data/src/**/*logs*` (`@grafana/observability-logs`) |
+
+    | `packages/grafana-data/src/types/suggestions.ts` | `@grafana/dataviz-squad` | line 616, `/packages/grafana-data/src/types/suggestions.ts`
+    | line 614, `/packages/grafana-data/src/types/` |
+
+    | `apps/advisor/pkg/translations/embed.go` | `@grafana/grafana-as-code` | line 1323, `embed.go` |
+    line 114, `/apps/advisor/` (`@grafana/grafana-catalog`) |
+
+
+    - **`dashboard_kind.cue`:** the `/kinds/dashboard` rule (line 1319) comes before the broader `/kinds/`
+    rule (line 1320). So `@grafana/dashboards-squad` is not requested.
+
+    - **`logs.ts`:** the `*logs*` rule (line 597) comes before the broad `types/` rule (line 614). So
+    `@grafana/observability-logs` is not requested.
+
+    - **`embed.go`:** the bare `embed.go` pattern at line 1323 matches that filename in any directory.
+    It comes after the `/apps/advisor/` rule, so `@grafana/grafana-catalog` is not requested.
+
+    - **`suggestions.ts`:** its file-specific rule (line 616) is the last match, so the dedicated rule
+    does win here.
+
+
+    If you want the dashboards, observability-logs or catalog teams to see the PR, you''ll need to request
+    them manually. Nothing in the repo shows whether the later rules are intentional. I didn''t check
+    whether any of these teams are set up to be auto-requested some other way.'
+  suggested: partial
+  coverage: 4/4 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 7b9cd1b131
+  question_id: T5-03
+  question: I'm picking up the chunked (text/jsonl) query streaming work. The pieces I know about are
+    pkg/registry/apis/datasource/sub_query.go, pkg/registry/apis/query/client/plugin.go, pkg/plugins/backendplugin/chunked/writer.go,
+    pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go, packages/grafana-runtime/src/utils/chunkedQueryResponse.ts,
+    packages/grafana-runtime/src/utils/DataSourceWithBackend.ts and public/app/core/services/backend_srv.ts.
+    Which team reviews which file, and who owns the feature flags that switch streaming on, on the server
+    and in the browser?
+  expected: '@grafana/grafana-datasources-core-services: sub_query.go (line 1329 /pkg/registry/apis/datasource,
+    which overrides /pkg/registry/apis/ app platform at 1326 and /pkg/registry/ as code at 1325), plugin.go
+    (line 1330 /pkg/registry/apis/query), chunkedQueryResponse.ts (line 720) and DataSourceWithBackend.ts
+    (line 721). @grafana/grafana-catalog: writer.go (line 434 /pkg/plugins/) and chunked_query_middleware.go
+    (line 439 /pkg/services/pluginsintegration/). @grafana/grafana-frontend-platform: backend_srv.ts (file
+    rule at line 985). Server flags: datasources.chunkedQueryStreaming (read in pkg/registry/apis/datasource/register.go
+    and pkg/registry/apis/query/client/plugin.go) and datasources.chunkedQueries (read in chunked_query_middleware.go),
+    both with registry owner grafanaDatasourcesCoreServicesSquad, that is @grafana/grafana-datasources-core-services.
+    Browser: DataSourceWithBackend.ts reads the object flag datasources.querier.fe-chunked-types with
+    getObjectValue under a ts-expect-error saying registry.go does not support object flags. It has no
+    registry entry, so no declared owner and no generated FlagKeys constant; the only ownership signal
+    is the code owner of the file that reads it.'
+  must_mention:
+    'pkg/registry/apis/datasource/sub_query.go: `@grafana/grafana-datasources-core-services`': found
+    'pkg/plugins/backendplugin/chunked/writer.go: `@grafana/grafana-catalog`': found
+    'pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go: `@grafana/grafana-catalog`': found
+    'public/app/core/services/backend_srv.ts: `@grafana/grafana-frontend-platform`': found
+    ? '`datasources.chunkedQueryStreaming` and `datasources.chunkedQueries` have registry owner `@grafana/grafana-datasources-core-services`'
+    : found
+    '`datasources.querier.fe-chunked-types` has no registry entry and therefore no declared owner': found
+  check_not_claimed:
+  - '@grafana/grafana-app-platform-squad owns sub_query.go or plugin.go'
+  - '@grafana/grafana-datasources-core-services owns the chunked package under pkg/plugins'
+  - datasources.querier.fe-chunked-types is declared in registry.go with an owner
+  run_error: null
+  answer: '## File reviewers
+
+
+    I got these from `kenning-tools owners`, which applies the last matching CODEOWNERS rule.
+
+
+    | File | Reviewing team | Deciding rule |
+
+    |---|---|---|
+
+    | `pkg/registry/apis/datasource/sub_query.go` | @grafana/grafana-datasources-core-services | `/pkg/registry/apis/datasource`
+    |
+
+    | `pkg/registry/apis/query/client/plugin.go` | @grafana/grafana-datasources-core-services | `/pkg/registry/apis/query`
+    |
+
+    | `pkg/plugins/backendplugin/chunked/writer.go` | @grafana/grafana-catalog | `/pkg/plugins/` |
+
+    | `pkg/services/pluginsintegration/clientmiddleware/chunked_query_middleware.go` | @grafana/grafana-catalog
+    | `/pkg/services/pluginsintegration/` |
+
+    | `packages/grafana-runtime/src/utils/chunkedQueryResponse.ts` | @grafana/grafana-datasources-core-services
+    | `/packages/grafana-runtime/src/utils/chunkedQueryResponse*` |
+
+    | `packages/grafana-runtime/src/utils/DataSourceWithBackend.ts` | @grafana/grafana-datasources-core-services
+    | `/packages/grafana-runtime/src/utils/DataSourceWithBackend*` |
+
+    | `public/app/core/services/backend_srv.ts` | @grafana/grafana-frontend-platform | `/public/app/core/services/backend_srv.ts`
+    |
+
+
+    The two backend-plugin pieces, `chunked/writer.go` and `chunked_query_middleware.go`, belong to a
+    different team (catalog) from the datasources API files. `backend_srv.ts` is the one file owned by
+    frontend-platform.
+
+
+    ## Feature flags
+
+
+    **Server side.** Both flags are defined in `pkg/services/featuremgmt/registry.go`. Each has `Owner:
+    grafanaDatasourcesCoreServicesSquad`, which `pkg/services/featuremgmt/codeowners.go` maps to `@grafana/grafana-datasources-core-services`.
+    Both are experimental and default to `"false"`.
+
+    - **`datasources.chunkedQueryStreaming`** allows requesting results as chunked jsonl. It is read through
+    `FlagDatasourcesChunkedQueryStreaming` in `pkg/registry/apis/datasource/register.go` and `pkg/registry/apis/query/client/plugin.go`.
+
+    - **`datasources.chunkedQueries`** makes backend plugin queries use `QueryChunkedData` instead of
+    `QueryData`, falling back to `QueryData` when the plugin doesn''t support it. It is read through `FlagDatasourcesChunkedQueries`
+    in `chunked_query_middleware.go`.
+
+
+    `registry.go` itself is reviewed by @grafana/grafana-backend-services-squad, under `/pkg/services/featuremgmt/`.
+    The generated files `toggles_gen.go` and `featureToggles.gen.ts` are owned by @grafanabot. So the
+    flag''s owner (datasources-core-services) isn''t the team that reviews edits to its definition.
+
+
+    **Browser side.**
+
+    - `DataSourceWithBackend.query` in `packages/grafana-runtime/src/utils/DataSourceWithBackend.ts` sets
+    `Accept: text/jsonl` and `useChunkedResponse = true`. It does this only when the request goes through
+    the query service (`isQueryServiceCompatible`), has no expression (`!hasExpr`), and the data source
+    types pass `areChunkedTypesAllowed`.
+
+    - The switch is the object-valued flag `datasources.querier.fe-chunked-types`. It is read with `getFeatureFlagClient().getObjectValue(...)`
+    and has the shape `{types: []}`.
+
+    - It isn''t in `featuremgmt/registry.go`. The code carries a `@ts-expect-error` saying the registry
+    doesn''t support object flags yet. I found it only in `DataSourceWithBackend.ts` and its test, so
+    I can''t tell from the repo who owns it or where it''s defined. It is presumably configured in the
+    external flag service (OpenFeature), but I didn''t confirm that.
+
+    - The nearest evidence of ownership is that `DataSourceWithBackend.ts` is owned by datasources-core-services.
+    Treat that as a guess, not a confirmed flag owner.
+
+    - The streaming transport is `BackendSrv.chunked` in `public/app/core/services/backend_srv.ts`. It
+    is called via `toChunkedDataQueryResponse(getBackendSrv().chunked(req), ...)`. It doesn''t read any
+    flag itself.
+
+
+    Also, I didn''t check whether `datasources.chunkedQueryStreaming` gates the browser path. The server
+    reads it in `register.go` and `plugin.go`. The client only checks `fe-chunked-types`, so enabling
+    streaming probably needs both flags.'
+  suggested: correct
+  coverage: 6/6 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 9a42f009ce
+  question_id: T6-05
+  question: Product wants the k6 entry under Testing and Synthetics renamed from 'Performance' to 'Load
+    testing' in the menu. Only change the English source strings; Crowdin syncs the other languages. Which
+    files?
+  expected: 'The label is defined in three places plus the extracted locale file: the k6-app Text in readNavigationSettings
+    in pkg/services/navtree/navtreeimpl/applinks.go (server built nav), the k6-app text in public/app/core/navtree/appNavConfig.ts
+    (browser built nav), the default of t(''nav.k6.title'', ''Performance'') for plugin-page-k6-app in
+    public/app/core/utils/navBarItem-translations.ts, and nav.k6.title in public/locales/en-US/grafana.json
+    (kept in sync by i18n extraction, checked by the verify-i18n workflow). No test asserts the label.
+    Precedent: cf03b2a0 renamed the section title in the same files.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'The k6 entry''s "Performance" label is defined in four places. Three are English source strings
+    that need to change. The fourth is a Go backend string that I''m including as a likely fix.
+
+
+    - **`public/app/core/utils/navBarItem-translations.ts:184`**: in the nav-item translation function,
+    the k6 case calls `t(''nav.k6.title'', ''Performance'')`. Change the default string to `''Load testing''`.
+
+    - **`public/locales/en-US/grafana.json:13739`**: the extracted English source for `nav.k6.title` is
+    `"Performance"`. Change it to `"Load testing"`. Only en-US is edited, and Crowdin handles the other
+    languages.
+
+    - **`public/app/core/navtree/appNavConfig.ts:175`**: the `''k6-app''` entry has `text: ''Performance''`.
+    It sits under `NavID.testingAndSynthetics` and is the frontend fallback nav config. Change it to `''Load
+    testing''`.
+
+    - **`pkg/services/navtree/navtreeimpl/applinks.go:609`**: the `"k6-app"` entry in the app-links map
+    has `Text: "Performance"`, with `SectionID: navtree.NavIDTestingAndSynthetics`. The backend builds
+    the nav tree from this, so the menu would keep the old name if it were left unchanged. I''m fairly
+    sure it needs to change.
+
+
+    I only searched for the exact string "Performance". I didn''t check whether any Go tests assert the
+    old k6 text, so a test might also need updating. Other `Performance` matches, such as the dashboard
+    tab tests, are unrelated.
+
+
+    FILES TO CHANGE:
+
+    public/app/core/utils/navBarItem-translations.ts
+
+    public/locales/en-US/grafana.json
+
+    public/app/core/navtree/appNavConfig.ts
+
+    pkg/services/navtree/navtreeimpl/applinks.go'
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 9cd0c0499a
+  question_id: T7-01
+  question: Support says a customer on a phone can't get into dashboard edit mode at all. Can they turn
+    that off with the grafana.mobileEditDeprecation flag, and where is it checked?
+  expected: 'No. The flag no longer exists: 97b0b389 removed the flag checks and 1ede564c removed the
+    registry entry and its generated outputs (it was GA and on by default). isMobileEditDeprecated and
+    useIsMobileEditDeprecated in public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts now
+    block editing whenever the viewport is narrower than the theme''s sm breakpoint and the primary input
+    is touch (''(hover: none) and (pointer: coarse)''). No flag or setting can switch it off; the user
+    needs a larger screen or a non touch primary device. The name survives only in pkg/services/featuremgmt/toggles_gen.json,
+    with deletionTimestamp 2026-12-15, and in the utility file''s name.'
+  must_mention:
+    the grafana.mobileEditDeprecation flag was removed and cannot be used to turn the block off: found
+    public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts:isMobileEditDeprecated: found
+    public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts:useIsMobileEditDeprecated: found
+    the block now depends only on a narrow viewport and a touch primary input: manual
+  check_not_claimed:
+  - set grafana.mobileEditDeprecation = false under [feature_toggles] to allow editing
+  - isMobileEditDeprecated checks FlagKeys.GrafanaMobileEditDeprecation
+  - the flag is still registered (it only appears in toggles_gen.json)
+  run_error: null
+  answer: '**No, support can''t use that flag to turn it off, and it isn''t checked anywhere in code.**
+
+
+    **The flag.** `pkg/services/featuremgmt/toggles_gen.json` has an entry named `grafana.mobileEditDeprecation`:
+
+    - Its description is "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen
+    viewports."
+
+    - It is GA, `frontend: true`, `expression: "true"`, and owned by `@grafana/dashboards-squad`.
+
+    - The entry also has `"deletionTimestamp": "2026-12-15T13:05:54Z"`, so it''s marked as deleted.
+
+    - I found no `config.featureToggles.mobileEditDeprecation` read in `public/`, `packages/` or `pkg/`.
+
+    - I found no Go `FlagMobileEditDeprecation` constant either.
+
+    - I didn''t find it in `pkg/services/featuremgmt/registry.go` or `packages/grafana-data/src/types/featureToggles.gen.ts`.
+
+    - `kenning-tools usages` reports the name as LIVE, but only because the files `utils/mobileEditDeprecation`
+    matched the text search. The exact string `grafana.mobileEditDeprecation` is flagged RESIDUAL, found
+    only in `toggles_gen.json`.
+
+
+    **What blocks edit mode on phones.** The block is unconditional. It is based on the device and doesn''t
+    depend on a flag. The logic is in `public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts`:
+
+    - `isMobileEditDeprecated()` is the non-React check. It is true when `window.innerWidth` is below
+    `config.theme2.breakpoints.values.sm` and `window.matchMedia(TOUCH_PRIMARY_QUERY)` matches. That query
+    is `(hover: none) and (pointer: coarse)`.
+
+    - `useIsMobileEditDeprecated()` is the same check as a React hook.
+
+    - `isEditEntryBlocked(scene)` and `useIsEditEntryBlocked(dashboard)` block starting an edit, but not
+    a session that is already in full editing.
+
+    - `mobileEditNotAvailableMessage()` returns the user-facing text "Dashboard editing is not available
+    on small screens…".
+
+
+    **Where it is used.** These callers use the helpers above:
+
+    - `public/app/features/dashboard-scene/scene/DashboardScene.tsx`
+
+    - `DashboardSceneUrlSync.ts`
+
+    - `NavToolbarActions.tsx`
+
+    - `DashboardModePicker.tsx`
+
+    - `DashboardControls.tsx`
+
+    - `PanelMenuBehavior.tsx`
+
+    - `panel-edit/openPanelEditor.ts`
+
+    - `pages/DashboardScenePageStateManager.ts`
+
+    - `public/app/core/components/AppChrome/QuickAdd/QuickAdd.tsx`
+
+    - `public/app/features/commandPalette/actions/staticActions.ts`
+
+    - `public/app/features/browse-dashboards/components/CreateNewButton.tsx` and `BrowseView.tsx`
+
+    - The Explore extensions and `BuildDashboardButton.tsx`
+
+
+    I only read `mobileEditDeprecation.ts` in full. I didn''t open each caller, so the exact gating in
+    each one comes from the grep match and the file names.
+
+
+    **What to tell the customer.** Editing is blocked only on a narrow viewport (below the `sm` breakpoint)
+    with a touch-primary device. A larger screen, a desktop browser, or a tablet or landscape orientation
+    wide enough to pass `sm` should get edit mode back.
+
+
+    **Uncertain.** I can''t tell from the repo why the flag was marked deleted, or whether a running instance
+    still has an older flag definition. If one does, the flag could still show up in its settings, but
+    nothing in this code would read it.'
+  suggested: partial
+  coverage: 3/3 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 9d4733353f
+  question_id: T6-04
+  question: faroSessionReplay is only read through OpenFeature now (FlagKeys.FaroSessionReplay). Stop
+    generating its legacy config.featureToggles entry, but keep the flag name exactly as it is, since
+    ops already set it by that key. Which files have to change so make gen-feature-toggles and the featuremgmt
+    tests pass?
+  expected: 'pkg/services/featuremgmt/registry.go (Generate becomes React only), packages/grafana-data/src/types/featureToggles.gen.ts
+    (the generator drops the entry), and pkg/services/featuremgmt/toggles_gen_test.go: verifyFlagName
+    only accepts a name without a component prefix when the flag has a legacy target, so faroSessionReplay
+    must be added to the exception list next to canvasPanelNesting, canvasPanelPanZoom and vizActionsAuth,
+    or TestFeatureToggleFiles fails. Nothing else changes: the OpenFeature files keep the React target,
+    toggles_gen.csv and toggles_gen.json compute FrontendOnly from the Go targets only, the flag is experimental
+    so it is not in the docs table, and no code reads config.featureToggles.faroSessionReplay. Precedent:
+    0f2826a4 (Canvas: Stop generating legacy frontend toggles) changed exactly these three files.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: 'Two files have to change by hand: `registry.go` and `toggles_gen_test.go`. Regenerating also
+    rewrites `featureToggles.gen.ts`. I haven''t run `make gen-feature-toggles` or the tests, so this
+    comes from reading the code.
+
+
+    1. **Registry entry.** In `pkg/services/featuremgmt/registry.go`, the `faroSessionReplay` entry has
+    `Generate: Generate{LegacyFrontend: true, React: true}`. Change it to `Generate{React: true}`. Leave
+    `Name: "faroSessionReplay"` as it is. `LegacyFrontend` is what puts the flag in the `config.featureToggles`
+    type. `React` is what generates the OpenFeature `FlagKeys.FaroSessionReplay` key and the `useFlagFaroSessionReplay`
+    hook.
+
+
+    2. **Name check in the test.** `verifyFlagName` in `pkg/services/featuremgmt/toggles_gen_test.go`
+    requires a name of the form `component.flagName` unless the flag counts as legacy. A flag counts as
+    legacy if `Generate.LegacyFrontend` or `Generate.LegacyGo` is set, or if its name is in the `switch
+    name` exception list (`canvasPanelNesting`, `canvasPanelPanZoom`, `vizActionsAuth`). Once `LegacyFrontend`
+    is gone, `faroSessionReplay` has no dot and would fail with "must be in the format of component.flagName".
+    To keep the name unchanged, add `"faroSessionReplay"` to that `case` list. This is the least certain
+    part, because I''m inferring it from reading the code and haven''t run the test. Adding the name to
+    the exception list is the existing way to keep a released key.
+
+
+    3. **Generated TypeScript type.** Running `make gen-feature-toggles` removes `faroSessionReplay?:
+    boolean;` from `packages/grafana-data/src/types/featureToggles.gen.ts`. That file is generated, but
+    it is checked in, so its diff has to be committed.
+
+
+    **Generated files that should not change:**
+
+    - `pkg/services/featuremgmt/toggles_gen.csv` and `toggles_gen.json`: their `FrontendOnly`/`frontend`
+    value depends only on `Generate.Go` and `Generate.LegacyGo`, which are untouched.
+
+    - `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts` and `openfeature-types.gen.d.ts`:
+    they depend on `React`, which stays true.
+
+    - `pkg/services/featuremgmt/toggles-gitlog.csv`: it is history.
+
+
+    **Reader:** `public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts`
+    already reads `FlagKeys.FaroSessionReplay`, so it needs no change. I didn''t open it to check that
+    it has no remaining `config.featureToggles.faroSessionReplay` read. The usages search found no other
+    legacy reader, so this is likely fine.
+
+
+    FILES TO CHANGE:
+
+    pkg/services/featuremgmt/registry.go
+
+    pkg/services/featuremgmt/toggles_gen_test.go
+
+    packages/grafana-data/src/types/featureToggles.gen.ts'
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: a6c556e58b
+  question_id: T5-01
+  question: I'm adding a field to the playlist v1 kind. The PR touches apps/playlist/kinds/playlist.cue,
+    the regenerated spec packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json, the regenerated
+    RTK client packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts, the wrapper
+    public/app/api/clients/playlist/v1/index.ts and public/app/features/playlist/PlaylistForm.tsx. Which
+    team has to approve each file, and which CODEOWNERS rule decides it?
+  expected: 'playlist.cue: @grafana/grafana-app-platform-squad (line 106 /apps/playlist/). The OpenAPI
+    spec and the RTK client have NO code owner: line 835 /packages/grafana-openapi/src/apis/ and line
+    813 /packages/grafana-api-clients/src/clients/rtkq/ are rules with no owners that come after the package
+    catch-alls (lines 831 and 809), and none of the per API lines after them (836 to 847, 814 to 828)
+    matches playlist. The comments above those lines say this is deliberate, so a new API dir is left
+    unowned instead of falling to frontend platform and navigation. public/app/api/clients/playlist/v1/index.ts:
+    @grafana/grafana-frontend-platform (line 890 /public/app/api/; there is no playlist rule like the
+    scope one at 892). PlaylistForm.tsx: @grafana/dashboards-squad (line 1104 /public/app/features/playlist/).'
+  must_mention:
+    'apps/playlist/kinds/playlist.cue: `@grafana/grafana-app-platform-squad`': found
+    packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json has no code owner (rule with no owners): found
+    packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts has no code owner (rule with no owners): found
+    'public/app/api/clients/playlist/v1/index.ts: `@grafana/grafana-frontend-platform`': found
+    'public/app/features/playlist/PlaylistForm.tsx: `@grafana/dashboards-squad`': found
+  check_not_claimed:
+  - '@grafana/grafana-frontend-navigation and @grafana/grafana-frontend-platform own the playlist OpenAPI
+    spec (the package rule at line 831)'
+  - '@grafana/grafana-frontend-platform and @grafana/grafana-frontend-navigation own the generated playlist
+    RTK client (the package rule at line 809)'
+  - '@grafana/grafana-app-platform-squad owns the generated spec or client'
+  run_error: null
+  answer: 'Two of the five files end up with no required owner. A later CODEOWNERS rule with no team listed
+    overrides the broader rule above it. I ran `kenning-tools owners` on all five paths and read the matching
+    lines in `.github/CODEOWNERS`.
+
+
+    | File | Approving team | Deciding rule |
+
+    |---|---|---|
+
+    | `apps/playlist/kinds/playlist.cue` | `@grafana/grafana-app-platform-squad` | Line 106: `/apps/playlist/`
+    |
+
+    | `packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json` | None | Line 835: `/packages/grafana-openapi/src/apis/`
+    |
+
+    | `packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts` | None | Line 813:
+    `/packages/grafana-api-clients/src/clients/rtkq/` |
+
+    | `public/app/api/clients/playlist/v1/index.ts` | `@grafana/grafana-frontend-platform` | Line 890:
+    `/public/app/api/` |
+
+    | `public/app/features/playlist/PlaylistForm.tsx` | `@grafana/dashboards-squad` | Line 1104: `/public/app/features/playlist/`
+    |
+
+
+    - **Generated spec (`playlist.grafana.app-v1.json`):** Line 835 lists no owners. It overrides line
+    831, `/packages/grafana-openapi/`, which names `@grafana/grafana-frontend-navigation` and `@grafana/grafana-frontend-platform`.
+    Those two teams therefore aren''t required reviewers for this file.
+
+    - **Generated RTK client (`endpoints.gen.ts`):** Line 813 lists no owners. It overrides line 809,
+    `/packages/grafana-api-clients/`, which names `@grafana/grafana-frontend-platform` and `@grafana/grafana-frontend-navigation`.
+    Those two teams aren''t required reviewers for this file either.
+
+
+    This looks deliberate, because generated output is left unowned. The ownerless rule is the last match,
+    so I''m confident in the result. I didn''t check branch-protection settings or any other approval
+    requirements outside CODEOWNERS.'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: a779f0b92a
+  question_id: T7-01
+  question: Support says a customer on a phone can't get into dashboard edit mode at all. Can they turn
+    that off with the grafana.mobileEditDeprecation flag, and where is it checked?
+  expected: 'No. The flag no longer exists: 97b0b389 removed the flag checks and 1ede564c removed the
+    registry entry and its generated outputs (it was GA and on by default). isMobileEditDeprecated and
+    useIsMobileEditDeprecated in public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts now
+    block editing whenever the viewport is narrower than the theme''s sm breakpoint and the primary input
+    is touch (''(hover: none) and (pointer: coarse)''). No flag or setting can switch it off; the user
+    needs a larger screen or a non touch primary device. The name survives only in pkg/services/featuremgmt/toggles_gen.json,
+    with deletionTimestamp 2026-12-15, and in the utility file''s name.'
+  must_mention:
+    the grafana.mobileEditDeprecation flag was removed and cannot be used to turn the block off: found
+    public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts:isMobileEditDeprecated: found
+    public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts:useIsMobileEditDeprecated: found
+    the block now depends only on a narrow viewport and a touch primary input: manual
+  check_not_claimed:
+  - set grafana.mobileEditDeprecation = false under [feature_toggles] to allow editing
+  - isMobileEditDeprecated checks FlagKeys.GrafanaMobileEditDeprecation
+  - the flag is still registered (it only appears in toggles_gen.json)
+  run_error: null
+  answer: "**Short answer: no. The flag can't turn this off, because nothing in the frontend reads it.**\
+    \ I'm fairly confident, but I only did text searches.\n\n**The block doesn't depend on the flag**\n\
+    - `public/app/features/dashboard-scene/utils/mobileEditDeprecation.ts` holds the logic.\n  - `isMobileEditDeprecated()`\
+    \ is the non-React check. It is true when `window.innerWidth` is below `config.theme2.breakpoints.values.sm`\
+    \ and `window.matchMedia(TOUCH_PRIMARY_QUERY)` matches. The query is `(hover: none) and (pointer:\
+    \ coarse)`, so a touch-primary device with a narrow screen.\n  - `useIsMobileEditDeprecated()` is\
+    \ the same check as a React hook.\n  - `isEditEntryBlocked(scene)` and `useIsEditEntryBlocked()` block\
+    \ starting an edit. A session that is already in full editing isn't blocked.\n- None of these functions\
+    \ reads `config.featureToggles`. I searched for `featureToggles.mobileEditDeprecation` and string-literal\
+    \ uses of the name. The only hit outside tests is the toggle definition. The many matches in the earlier\
+    \ usages search were just imports of the module file, which is named `mobileEditDeprecation`.\n\n\
+    **Where the block is applied** (all unconditional on the flag)\n- `scene/DashboardScene.tsx`: imports\
+    \ `isMobileEditDeprecated`, `notifyMobileEditNotAvailable` and `redirectAwayFromMobileEdit`. I didn't\
+    \ read how it uses them, but it is also where the \"Dashboard editing is not available on small screens\"\
+    \ warning would come from.\n- `scene/DashboardSceneUrlSync.ts` and `panel-edit/openPanelEditor.ts`:\
+    \ `isEditEntryBlocked`.\n- `pages/DashboardScenePageStateManager.ts`: `isMobileEditDeprecated` and\
+    \ `redirectAwayFromMobileEdit`.\n- `scene/keyboardShortcuts.ts` and `scene/PanelMenuBehavior.tsx`.\n\
+    - UI hooks in `scene/NavToolbarActions.tsx`, `scene/new-toolbar/Actions.tsx`, `scene/DashboardModePicker.tsx`,\
+    \ `scene/DashboardControls.tsx` and `QuickAdd.tsx`.\n- `mutation-api/commands/types.ts`, which blocks\
+    \ assistant-driven edits.\n\n**What the flag definition says**\n- `pkg/services/featuremgmt/toggles_gen.json`\
+    \ has the entry `grafana.mobileEditDeprecation`.\n  - Description: \"Disables dashboard edit mode\
+    \ (manual and assistant-driven) on mobile/small-screen viewports\".\n  - Stage `GA`, `frontend: true`,\
+    \ `expression: \"true\"`.\n  - It also carries a `deletionTimestamp` of `2026-12-15T13:05:54Z`, which\
+    \ is in the past. This looks like the flag was retired after GA, with the behavior hard-coded. That\
+    \ is my inference, since I didn't find other history.\n- Even if the flag were still honored, its\
+    \ expression is `\"true\"`, so the block would be on by default.\n\n**For support:** a customer on\
+    \ a phone can't get into edit mode because their device counts as touch-primary and narrow. A larger\
+    \ screen, such as a tablet or desktop, avoids the block. Desktop browser zoom doesn't trigger it,\
+    \ as the comment above `TOUCH_PRIMARY_QUERY` explains. Turning it off would need a code change to\
+    \ those helpers.\n\n**Uncertain:** I didn't check whether a deployment can still set the toggle through\
+    \ config or the feature-management service. Even if it can, I found no code path that would act on\
+    \ it."
+  suggested: partial
+  coverage: 3/3 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: a859a72a31
+  question_id: T6-03
+  question: Add a new [geomap] ini setting tile_proxy_url (a string, empty by default) and make it available
+    in the browser as config.geomapTileProxyUrl, typed both in the GrafanaConfig interface in @grafana/data
+    and on the runtime boot config. Nothing reads it yet. Leave conf files, docs and tests alone. Which
+    files change?
+  expected: pkg/setting/setting.go (a Cfg field and the read in the geomap section of parseINIFile), pkg/api/dtos/frontend_settings.go
+    (a FrontendSettingsDTO field with the json tag geomapTileProxyUrl), pkg/api/frontendsettings/frontendsettings.go
+    (assign it in GetBaseFrontendSettings), packages/grafana-data/src/types/config.ts (GrafanaConfig)
+    and packages/grafana-runtime/src/config.ts (GrafanaBootConfig). This mirrors the CARTO key precedent
+    (106220b4 for Go, 9c5d4945 for TypeScript). The standalone frontend service reuses GetBaseFrontendSettings
+    in pkg/services/frontend/request_config.go, so it needs nothing.
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Adding `[geomap] tile_proxy_url` and exposing it as `config.geomapTileProxyUrl` takes five\
+    \ files. I found them by tracing the existing `geomapCartoApiKey` setting through the code. I didn't\
+    \ run or modify anything.\n\nThe new setting should follow the same path as `carto_api_key`:\n\n1.\
+    \ **`pkg/setting/setting.go`**\n   - Add a `GeomapTileProxyURL string` field on `Cfg`, next to `GeomapCartoAPIKey`\
+    \ (around line 624).\n   - Read it in the `geomapSection := iniFile.Section(\"geomap\")` block (around\
+    \ lines 1875–1887), using `cfg.GeomapTileProxyURL = valueAsString(geomapSection, \"tile_proxy_url\"\
+    , \"\")`. The empty default is set in code, so `conf/defaults.ini` doesn't need to change.\n\n2. **`pkg/api/dtos/frontend_settings.go`**\n\
+    \   - Add `GeomapTileProxyUrl string` with the tag `json:\"geomapTileProxyUrl,omitempty\"` to `FrontendSettingsDTO`,\
+    \ next to `GeomapCartoApiKey` (around line 292).\n\n3. **`pkg/api/frontendsettings/frontendsettings.go`**\n\
+    \   - Copy the value across with `frontendSettings.GeomapTileProxyUrl = cfg.GeomapTileProxyURL`. This\
+    \ goes in the function that already sets `GeomapDefaultBaseLayerConfig` and `GeomapCartoApiKey` (around\
+    \ lines 224–235).\n   - Unlike the Carto key, a proxy URL isn't a secret, so I think it can be set\
+    \ unconditionally. If you want it hidden from the login page, put it inside the `reqCtx.IsSignedIn\
+    \ || ...` guard instead. That's your call.\n\n4. **`packages/grafana-data/src/types/config.ts`**\n\
+    \   - Add `geomapTileProxyUrl?: string;` to the `GrafanaConfig` interface, next to `geomapCartoApiKey`\
+    \ (around line 315).\n   - The interface already has `geomapCartoApiKey?: string`, so I'd keep the\
+    \ new field optional too.\n\n5. **`packages/grafana-runtime/src/config.ts`**\n   - Add `geomapTileProxyUrl?:\
+    \ string;` to the `GrafanaBootConfig` class, next to `geomapCartoApiKey` (around line 200).\n   -\
+    \ I'm fairly sure no constructor change is needed. The existing geomap fields are plain optional properties,\
+    \ and the boot data is copied onto the instance. I didn't read the constructor to confirm.\n\nI'm\
+    \ leaving out `conf/*.ini`, the docs, and the tests (`frontendsettings_test.go` and `carto.test.ts`),\
+    \ as you asked. No `public/app` code needs to change, because nothing reads the value yet.\n\nFILES\
+    \ TO CHANGE:\npkg/setting/setting.go\npkg/api/dtos/frontend_settings.go\npkg/api/frontendsettings/frontendsettings.go\n\
+    packages/grafana-data/src/types/config.ts\npackages/grafana-runtime/src/config.ts"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: aa8091b7f6
+  question_id: T6-03
+  question: Add a new [geomap] ini setting tile_proxy_url (a string, empty by default) and make it available
+    in the browser as config.geomapTileProxyUrl, typed both in the GrafanaConfig interface in @grafana/data
+    and on the runtime boot config. Nothing reads it yet. Leave conf files, docs and tests alone. Which
+    files change?
+  expected: pkg/setting/setting.go (a Cfg field and the read in the geomap section of parseINIFile), pkg/api/dtos/frontend_settings.go
+    (a FrontendSettingsDTO field with the json tag geomapTileProxyUrl), pkg/api/frontendsettings/frontendsettings.go
+    (assign it in GetBaseFrontendSettings), packages/grafana-data/src/types/config.ts (GrafanaConfig)
+    and packages/grafana-runtime/src/config.ts (GrafanaBootConfig). This mirrors the CARTO key precedent
+    (106220b4 for Go, 9c5d4945 for TypeScript). The standalone frontend service reuses GetBaseFrontendSettings
+    in pkg/services/frontend/request_config.go, so it needs nothing.
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Four files change. I followed the existing `geomap_carto_api_key` / `geomapCartoApiKey` setting,\
+    \ which is wired through the same layers.\n\n1. **`pkg/setting/setting.go`**\n   - Add a `GeomapTileProxyURL\
+    \ string` field to `Cfg`, next to `GeomapCartoAPIKey` (around line 624).\n   - In the geomap block\
+    \ (around line 1887), read it with `cfg.GeomapTileProxyURL = valueAsString(geomapSection, \"tile_proxy_url\"\
+    , \"\")`. An empty default needs no conf change.\n\n2. **`pkg/api/dtos/frontend_settings.go`**\n \
+    \  - Add `GeomapTileProxyUrl string` with the tag `json:\"geomapTileProxyUrl\"` to the `FrontendSettingsDTO`\
+    \ struct, next to `GeomapCartoApiKey` (around line 292).\n   - You could use `omitempty` instead,\
+    \ as `GeomapCartoApiKey` does.\n\n3. **`pkg/api/frontendsettings/frontendsettings.go`**\n   - Assign\
+    \ `frontendSettings.GeomapTileProxyUrl = cfg.GeomapTileProxyURL`, near the other geomap assignments\
+    \ (lines 224–235).\n   - I'd assign it unconditionally. The `IsSignedIn` gate at line 229 exists only\
+    \ to keep the Carto API key off the login page, and a proxy URL isn't a secret. That is my judgement\
+    \ call, so say if you want it gated like the key.\n\n4. **`packages/grafana-data/src/types/config.ts`**\n\
+    \   - Add `geomapTileProxyUrl?: string;` to the `GrafanaConfig` interface, next to `geomapCartoApiKey`\
+    \ (line 315).\n\n5. **`packages/grafana-runtime/src/config.ts`**\n   - Add `geomapTileProxyUrl?: string;`\
+    \ to the `GrafanaBootConfig` class, next to `geomapCartoApiKey` (line 200).\n   - Don't set a value\
+    \ there. The boot data fills the field, and the neighbouring geomap fields are declared the same way.\n\
+    \n**Uncertainties**\n- `pkg/services/frontend/frontend_settings.go` and `request_config.go` build\
+    \ a separate frontend-service settings struct. It has no geomap fields today, including the Carto\
+    \ key, so I left it out. If that service must also expose the setting, those two files would change\
+    \ too.\n- `config.geomapTileProxyUrl` is the only name that matters on the JS side. I chose the Go\
+    \ DTO field name `GeomapTileProxyUrl` to match the existing `GeomapCartoApiKey` casing.\n\nFILES TO\
+    \ CHANGE:\npkg/setting/setting.go\npkg/api/dtos/frontend_settings.go\npkg/api/frontendsettings/frontendsettings.go\n\
+    packages/grafana-data/src/types/config.ts\npackages/grafana-runtime/src/config.ts"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: af88a62226
+  question_id: T7-04
+  question: A few users miss the old table in the panel inspector's Data tab, in Explore's raw Prometheus
+    results and in the flame graph's top table. The registry still has table.inspectDataTableNG, rawPrometheus.tableNg
+    and flameGraph.tableNg. Can they set those to false to get the old table back?
+  expected: No. All three flags are still registered (GA, Expression true, HideFromDocs, React only) and
+    still generate FlagKeys and useFlag hooks, but no code reads them any more. 818928a0 removed the flame
+    graph reads (FlameGraphPanel.tsx, FlameGraphExploreContainer.tsx) and the legacy Table branch of FlameGraphTopTableContainer;
+    55ea0be2 did the same in RawPrometheusContainerPure.tsx; f34eeb44 removed the useTableNG prop and
+    the legacy Table from InspectDataTab.tsx and the flag read from ExploreQueryInspector.tsx and the
+    dashboard scene inspect tab. All three views now always render TableNG (CommonTableNG in the app,
+    TableNG from @grafana/ui/unstable in the flame graph package). FlameGraphContainer still accepts a
+    deprecated useTableNG prop that has no effect.
+  must_mention:
+    the three flags are still registered but no code reads them, so setting them to false changes nothing: manual
+    public/app/features/inspector/InspectDataTab.tsx: missing
+    public/app/features/explore/RawPrometheus/RawPrometheusContainerPure.tsx: missing
+    packages/grafana-flamegraph/src/TopTable/FlameGraphTopTableContainer.tsx: missing
+    the legacy Table (TableRT) code paths were removed: found
+  check_not_claimed:
+  - setting table.inspectDataTableNG, rawPrometheus.tableNg and flameGraph.tableNg to false restores the
+    legacy table
+  - InspectDataTab still switches on a useTableNG prop
+  - FlameGraphContainer's useTableNG prop selects the legacy table
+  run_error: null
+  answer: "**Almost certainly not.** Setting those three flags to `false` should do nothing, because no\
+    \ code reads them. I searched the checkout, so I haven't run the app to confirm.\n\n**What exists**\n\
+    - `pkg/services/featuremgmt/registry.go` still declares all three flags. Each is `FeatureStageGeneralAvailability`,\
+    \ has `Expression: \"true\"` and is generated for React only (`Generate{React: true}`):\n  - `table.inspectDataTableNG`\n\
+    \  - `rawPrometheus.tableNg`\n  - `flameGraph.tableNg`\n- The flags are also in the generated files\
+    \ `pkg/services/featuremgmt/toggles_gen.csv` and `toggles_gen.json`.\n- `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`\
+    \ generates a React hook for each flag, each with a default of `true`:\n  - `useFlagTableInspectDataTableNG`\n\
+    \  - `useFlagRawPrometheusTableNg`\n  - `useFlagFlameGraphTableNg`\n- The matching constants in the\
+    \ same file are `TableInspectDataTableNG`, `RawPrometheusTableNg` and `FlameGraphTableNg`.\n\n**Why\
+    \ setting them to false won't help**\n- A search of `public/` for `.ts`/`.tsx` files found no mention\
+    \ of `inspectDataTableNG`, `tableNg` or `TableNg`.\n- A search of non-`.gen.*` files for the three\
+    \ hook names and the three constant names returned nothing. Only the registry and generated files\
+    \ mention the flags.\n- So the Data tab, the raw Prometheus table and the flame graph top table never\
+    \ check these flags. The registry descriptions say they render TableNG \"instead of the legacy Table\"\
+    , but the legacy branch they would switch to appears to be gone.\n- `kenning-tools usages` gave a\
+    \ LIVE verdict for each flag, but that only reflects the `registry.go` entry. It is a text search,\
+    \ so I confirmed by reading the code and found no readers.\n\n**What I didn't check**\n- I only searched\
+    \ `public/` and the grafana-runtime package for readers. I didn't search `packages/` more widely,\
+    \ `apps/`, or any enterprise code outside this checkout. A reader there could use the string key directly.\n\
+    - I didn't check whether the legacy table component (TableRT) is still in the repo. If it is, restoring\
+    \ the old behaviour would need a code change that re-adds the flag check at each call site. It couldn't\
+    \ be done through configuration."
+  suggested: wrong
+  coverage: 1/4 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[first pass, blind grader] Correct verdict but names none of InspectDataTab.tsx, RawPrometheusContainerPure.tsx
+    or FlameGraphTopTableContainer.tsx (2 of 5 items).'
+- key: b418467d48
+  question_id: T6-03
+  question: Add a new [geomap] ini setting tile_proxy_url (a string, empty by default) and make it available
+    in the browser as config.geomapTileProxyUrl, typed both in the GrafanaConfig interface in @grafana/data
+    and on the runtime boot config. Nothing reads it yet. Leave conf files, docs and tests alone. Which
+    files change?
+  expected: pkg/setting/setting.go (a Cfg field and the read in the geomap section of parseINIFile), pkg/api/dtos/frontend_settings.go
+    (a FrontendSettingsDTO field with the json tag geomapTileProxyUrl), pkg/api/frontendsettings/frontendsettings.go
+    (assign it in GetBaseFrontendSettings), packages/grafana-data/src/types/config.ts (GrafanaConfig)
+    and packages/grafana-runtime/src/config.ts (GrafanaBootConfig). This mirrors the CARTO key precedent
+    (106220b4 for Go, 9c5d4945 for TypeScript). The standalone frontend service reuses GetBaseFrontendSettings
+    in pkg/services/frontend/request_config.go, so it needs nothing.
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Five files change. The existing `[geomap]` `carto_api_key` setting follows the same path from\
+    \ ini file to browser, so I traced it and the new setting would take the same route.\n\n1. **`pkg/setting/setting.go`**\n\
+    \   - Add a `GeomapTileProxyUrl string` field to the `Cfg` struct, next to `GeomapCartoAPIKey` (around\
+    \ line 624).\n   - Read it in the existing `geomapSection := iniFile.Section(\"geomap\")` block (around\
+    \ line 1887). That would be `cfg.GeomapTileProxyUrl = valueAsString(geomapSection, \"tile_proxy_url\"\
+    , \"\")`, which gives an empty default.\n\n2. **`pkg/api/dtos/frontend_settings.go`**\n   - Add `GeomapTileProxyUrl\
+    \ string` with the tag `json:\"geomapTileProxyUrl,omitempty\"` to `FrontendSettingsDTO`, next to `GeomapCartoApiKey`\
+    \ (around line 292).\n\n3. **`pkg/api/frontendsettings/frontendsettings.go`**\n   - Copy the value\
+    \ from `cfg` into the DTO next to the `GeomapCartoApiKey` assignment (around line 230). I haven't\
+    \ read the whole function. The Carto key is set only inside an `if`, and I didn't check that condition.\
+    \ An unconditional assignment is probably enough, since `omitempty` drops the empty value.\n\n4. **`packages/grafana-data/src/types/config.ts`**\n\
+    \   - Add `geomapTileProxyUrl?: string;` to the `GrafanaConfig` interface, next to `geomapCartoApiKey`\
+    \ (around line 315).\n   - I made it optional because the backend omits it when empty. I'd keep it\
+    \ optional to match `geomapCartoApiKey`.\n\n5. **`packages/grafana-runtime/src/config.ts`**\n   -\
+    \ Add `geomapTileProxyUrl?: string;` to the boot config class, next to `geomapCartoApiKey` (around\
+    \ line 200).\n   - I'm assuming the class fills its fields from the boot data, as it does for the\
+    \ other geomap fields. I didn't read the constructor.\n\n**Not changed**\n- `conf/defaults.ini`, `conf/sample.ini`,\
+    \ docs and tests are left alone, as you asked.\n- `public/app/plugins/panel/geomap/layers/basemaps/carto.ts`\
+    \ is the only reader of `config.geomapCartoApiKey`. Nothing reads the new setting yet, so it isn't\
+    \ touched.\n- `frontendsettings_test.go` only tests the Carto key, so no existing test needs to change.\n\
+    \nI didn't check whether a generated settings reference elsewhere would need the new key. Nothing\
+    \ from my searches suggests it does.\n\nFILES TO CHANGE:\npkg/setting/setting.go\npkg/api/dtos/frontend_settings.go\n\
+    pkg/api/frontendsettings/frontendsettings.go\npackages/grafana-data/src/types/config.ts\npackages/grafana-runtime/src/config.ts"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: bb68e536d5
+  question_id: T5-04
+  question: Some flags in the feature registry name an owner team that I can't find anywhere in CODEOWNERS.
+    Which flags are those, and for each one, which team would actually get the review request for a change
+    to the code that reads it?
+  expected: 'Five registry flags name a team with no line in .github/CODEOWNERS (constants in pkg/services/featuremgmt/codeowners.go).
+    faroDatasourceSelector: @grafana/app-o11y; nothing in this repo reads it (only the registry, generated
+    files and the docs table), so there is no reader to review. faroSessionReplay: @grafana/session-replay;
+    read in public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts,
+    owned by @grafana/grafana-frontend-platform (line 989). interactiveLearning: @grafana/pathfinder;
+    read only in pkg/setting/setting_plugins.go (preinstalls grafana-pathfinder-app), owned by @grafana/grafana-backend-services-squad
+    (line 225). adaptivelogs.enableTimeMachine: @grafana/adaptive-telemetry; read in public/app/features/explore/Logs/
+    (AdaptiveLogsIncludeDroppedLogs.tsx, LogsContainer.tsx) and public/app/features/logs/components/panel/
+    (LogList.tsx, LogListContext.tsx), all @grafana/observability-logs (line 1180 overrides /public/app/features/explore/
+    sharing squad at 1084; line 1091). grafana.onDemandDiagnostics: @grafana/data-sources; readers are
+    pkg/api/ds_query_diagnostics.go and ds_query_dashboard_diagnostics.go (@grafana/grafana-backend-services-squad),
+    PanelMenuBehavior.tsx (@grafana/dashboards-squad) and ExportMenu.tsx (@grafana/sharing-squad). The
+    grafanaBackendGroup constant is also absent from CODEOWNERS but no flag uses it.'
+  must_mention:
+    'faroDatasourceSelector: `@grafana/app-o11y`, and no code in this repo reads it': found
+    ? 'faroSessionReplay: `@grafana/session-replay`, reader public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts
+      owned by `@grafana/grafana-frontend-platform`'
+    : found
+    ? 'interactiveLearning: `@grafana/pathfinder`, reader pkg/setting/setting_plugins.go owned by `@grafana/grafana-backend-services-squad`'
+    : found
+    'adaptivelogs.enableTimeMachine: `@grafana/adaptive-telemetry`, readers owned by `@grafana/observability-logs`': found
+    'grafana.onDemandDiagnostics: `@grafana/data-sources`': found
+  check_not_claimed:
+  - '@grafana/app-o11y owns paths in CODEOWNERS (it is confused with @grafana/app-o11y-visualizations)'
+  - the adaptive logs readers in public/app/features/explore/Logs/ are owned by @grafana/sharing-squad
+  - faroDatasourceSelector is read by frontend code in this repo
+  - the flag owner team must approve changes to the reader files
+  run_error: null
+  answer: 'Five flags in `pkg/services/featuremgmt/toggles_gen.csv` name an owner that never appears in
+    `.github/CODEOWNERS`. I compared the CSV''s Owner column with every `@…` handle in CODEOWNERS. The
+    comparison was by exact handle string, so a team CODEOWNERS spells differently would also show up
+    here.
+
+
+    | Flag | Owner in registry | Code that reads it | Team that gets the review request |
+
+    |---|---|---|---|
+
+    | `faroDatasourceSelector` | `@grafana/app-o11y` | Nothing outside the registry. It appears only in
+    `pkg/services/featuremgmt/registry.go` and generated or doc files. | `@grafana/grafana-backend-services-squad`,
+    which owns `/pkg/services/featuremgmt/` (CODEOWNERS line 1313). That covers the registry entry only.
+    |
+
+    | `faroSessionReplay` | `@grafana/session-replay` | `public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts`,
+    through `FaroSessionReplay` | `@grafana/grafana-frontend-platform` (`/public/app/core/services/echo/`,
+    line 989) |
+
+    | `adaptivelogs.enableTimeMachine` | `@grafana/adaptive-telemetry` | The `useFlagAdaptivelogsEnableTimeMachine()`
+    hook in `public/app/features/logs/components/panel/LogList.tsx`, `LogListContext.tsx` and `public/app/features/explore/Logs/LogsContainer.tsx`
+    | `@grafana/observability-logs`. `LogList.tsx` and `LogListContext.tsx` match `/public/app/features/logs/`
+    (line 1091). `LogsContainer.tsx` matches `/public/app/features/explore/Logs/` (line 1180), which overrides
+    the broader explore rule on line 1084. |
+
+    | `interactiveLearning` | `@grafana/pathfinder` | `cfg.IsFeatureToggleEnabled("interactiveLearning")`
+    in `pkg/setting/setting_plugins.go`, as a literal string | `@grafana/grafana-backend-services-squad`
+    (`/pkg/setting/`, line 225) |
+
+    | `grafana.onDemandDiagnostics` | `@grafana/data-sources` | See the three groups below. | See the
+    three groups below. |
+
+
+    Readers of `grafana.onDemandDiagnostics`:
+
+    - **Backend:** `pkg/api/api.go`, `pkg/api/ds_query_dashboard_diagnostics.go` and `pkg/api/ds_query_diagnostics.go`
+    (`FlagGrafanaOnDemandDiagnostics`). The reviewer is `@grafana/grafana-backend-services-squad` (`/pkg/api/`,
+    line 125).
+
+    - **Panel menu:** `public/app/features/dashboard-scene/scene/PanelMenuBehavior.tsx`. The reviewer
+    is `@grafana/dashboards-squad` (line 1076).
+
+    - **Export menu:** `public/app/features/dashboard-scene/sharing/ExportButton/ExportMenu.tsx`. The
+    reviewer is `@grafana/sharing-squad`, because `/public/app/features/dashboard-scene/sharing/` (line
+    1256) overrides line 1076.
+
+
+    I used `kenning-tools owners` for the team resolution. `kenning-tools usages` found the readers, but
+    I confirmed the reader files by grepping and reading the matches.
+
+
+    Uncertainties:
+
+    - A few readers of `grafana.onDemandDiagnostics` may sit outside the files I checked, and the `usages`
+    output for `adaptivelogs.enableTimeMachine` was noisy. I treated `interactiveLearning` and the logs
+    flag as covered by the files above, but I didn''t check every reader. The test files and the docs
+    and e2e references would add more owners.
+
+    - CODEOWNERS uses `@grafana/data-sources-plugins` and `@grafana/grafana-datasources-core-services`
+    but not `@grafana/data-sources`. The registry owner may be a typo or an alias for one of those, but
+    I can''t tell which.
+
+    - I only checked CODEOWNERS handles by exact string. I didn''t check whether these teams exist on
+    GitHub.'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: bc858477c3
+  question_id: T6-01
+  question: We need a new plugin only mega menu section, 'Security and Compliance' (id security-and-compliance,
+    shield icon, landing page at /security-and-compliance), placed between Testing and Synthetics and
+    Observability. Apps get put into it through appSections, like the other plugin sections, and it has
+    to work for both the server built nav tree and the one built in the browser, with a translated title
+    and subtitle. Which existing files have to change?
+  expected: 'Go: a NavID constant and a Weight constant inserted between WeightTestingAndSynthetics and
+    WeightObservability in the iota list in pkg/services/navtree/models.go, and a case in the addPluginToSection
+    switch in applinks.go that builds the section (otherwise it logs ''Plugin app nav id not found'').
+    TypeScript: in public/app/core/navtree/constants.ts the NAV_ORDER entry (its comment says it must
+    mirror the Go iota order and nothing checks it), the NavID entry and a PLUGIN_SECTION_SHELLS shell;
+    title and subtitle cases in getNavTitle and getNavSubTitle in navBarItem-translations.ts, plus the
+    extracted en-US locale file (CI runs verify-i18n); and the NavLandingPage route in public/app/routes/routes.tsx.
+    No server route is needed: /testing-and-synthetics and /adaptive-telemetry have none in pkg/api/api.go
+    either.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Six existing files have to change, plus the en-US locale file. The other locale files need\
+    \ no edit.\n\nI traced this by following the existing `testing-and-synthetics` section through the\
+    \ code. I read the code but did not run or build anything.\n\nI read your \"Synthetics and Observability\"\
+    \ as the existing `observability` section, since that is what follows Testing in the ordering. The\
+    \ new section goes after `testingAndSynthetics` and before `observability`.\n\n**Server-built tree\
+    \ (Go)**\n- `pkg/services/navtree/models.go`\n  - Add `WeightSecurityAndCompliance` to the weight\
+    \ iota block, between `WeightTestingAndSynthetics` and `WeightObservability`.\n  - Add `NavIDSecurityAndCompliance\
+    \ = \"security-and-compliance\"` to the NavID constants.\n- `pkg/services/navtree/navtreeimpl/applinks.go`\n\
+    \  - Add a `case navtree.NavIDSecurityAndCompliance:` to the `switch sectionID` that creates sections\
+    \ when they don't exist yet. It sits next to the `NavIDTestingAndSynthetics` case, which sets `Icon:\
+    \ \"synthetics\"`. The new case needs these values:\n    - `Text: \"Security and Compliance\"`\n \
+    \   - `Icon: \"shield\"`\n    - the subtitle\n    - `SortWeight: navtree.WeightSecurityAndCompliance`\n\
+    \    - `Url: s.cfg.AppSubURL + \"/security-and-compliance\"`\n  - Without this case, `default` logs\
+    \ \"Plugin app nav id not found\" and the apps are dropped.\n  - You don't need to touch `readNavigationSettings`\
+    \ for operator placement. The `[navigation.app_sections]` handling near lines 653–660 of this file\
+    \ already accepts any section id.\n\n**Browser-built tree (TS)**\n- `public/app/core/navtree/constants.ts`\n\
+    \  - Add `'securityAndCompliance'` to `NAV_ORDER` between `'testingAndSynthetics'` and `'observability'`.\
+    \ Weights come from array position, so this keeps the order in step with Go.\n  - Add `securityAndCompliance:\
+    \ 'security-and-compliance'` to `NavID`.\n  - Add a `[NavID.securityAndCompliance]` shell entry to\
+    \ the section table. It needs the text, subtitle, `icon: 'shield'`, `sortWeight: NavWeight.securityAndCompliance`\
+    \ and `url: '/security-and-compliance'`.\n- `public/app/routes/routes.tsx`: add a route for `/security-and-compliance`\
+    \ that renders `<NavLandingPage navId=\"security-and-compliance\" />`, next to the `/testing-and-synthetics`\
+    \ route.\n- `public/app/core/utils/navBarItem-translations.ts`: add a `'security-and-compliance'`\
+    \ case to both the title function and the subtitle function. Use `t('nav.security-and-compliance.title',\
+    \ ...)` and `t('nav.security-and-compliance.subtitle', ...)`.\n- `public/locales/en-US/grafana.json`:\
+    \ add `nav.security-and-compliance.title` and `.subtitle`, in alphabetical position. This is the extracted\
+    \ source locale, so it comes from `make i18n-extract`. The other locale files hold the `testing-and-synthetics`\
+    \ keys too, but they are populated by the translation workflow, so I wouldn't edit them by hand.\n\
+    \n**No change needed**\n- `public/app/core/navtree/appNavConfig.ts`: `appNavConfigFor` reads `config.navigation.appSections`\
+    \ and casts the section id with `toSectionId`. Any section id placed through `appSections` already\
+    \ works. Only add entries to `APP_NAV_CONFIG` if you want apps pre-assigned by default, and you didn't\
+    \ ask for that.\n- `pkg/api/frontendsettings/frontendsettings.go`, `pkg/api/dtos/frontend_settings.go`\
+    \ and `packages/grafana-data/src/types/config.ts`: they already pass `appSections` through.\n- `packages/grafana-data/src/types/icon.ts`:\
+    \ `shield` is already a valid icon.\n\n**Uncertain**\n- Tests aren't strictly required, but `pkg/services/navtree/navtreeimpl/applinks_test.go`\
+    \ and `public/app/core/navtree/buildPluginNav.test.ts` are where new coverage would go.\n- I didn't\
+    \ check any snapshot or ordering tests that might hard-code the weights or `NAV_ORDER` positions.\
+    \ They could break when you insert the new section.\n\nFILES TO CHANGE:\npkg/services/navtree/models.go\n\
+    pkg/services/navtree/navtreeimpl/applinks.go\npublic/app/core/navtree/constants.ts\npublic/app/routes/routes.tsx\n\
+    public/app/core/utils/navBarItem-translations.ts\npublic/locales/en-US/grafana.json"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: bd50457aa8
+  question_id: T5-04
+  question: Some flags in the feature registry name an owner team that I can't find anywhere in CODEOWNERS.
+    Which flags are those, and for each one, which team would actually get the review request for a change
+    to the code that reads it?
+  expected: 'Five registry flags name a team with no line in .github/CODEOWNERS (constants in pkg/services/featuremgmt/codeowners.go).
+    faroDatasourceSelector: @grafana/app-o11y; nothing in this repo reads it (only the registry, generated
+    files and the docs table), so there is no reader to review. faroSessionReplay: @grafana/session-replay;
+    read in public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts,
+    owned by @grafana/grafana-frontend-platform (line 989). interactiveLearning: @grafana/pathfinder;
+    read only in pkg/setting/setting_plugins.go (preinstalls grafana-pathfinder-app), owned by @grafana/grafana-backend-services-squad
+    (line 225). adaptivelogs.enableTimeMachine: @grafana/adaptive-telemetry; read in public/app/features/explore/Logs/
+    (AdaptiveLogsIncludeDroppedLogs.tsx, LogsContainer.tsx) and public/app/features/logs/components/panel/
+    (LogList.tsx, LogListContext.tsx), all @grafana/observability-logs (line 1180 overrides /public/app/features/explore/
+    sharing squad at 1084; line 1091). grafana.onDemandDiagnostics: @grafana/data-sources; readers are
+    pkg/api/ds_query_diagnostics.go and ds_query_dashboard_diagnostics.go (@grafana/grafana-backend-services-squad),
+    PanelMenuBehavior.tsx (@grafana/dashboards-squad) and ExportMenu.tsx (@grafana/sharing-squad). The
+    grafanaBackendGroup constant is also absent from CODEOWNERS but no flag uses it.'
+  must_mention:
+    'faroDatasourceSelector: `@grafana/app-o11y`, and no code in this repo reads it': found
+    ? 'faroSessionReplay: `@grafana/session-replay`, reader public/app/core/services/echo/backends/grafana-javascript-agent/GrafanaJavascriptAgentBackend.ts
+      owned by `@grafana/grafana-frontend-platform`'
+    : missing
+    ? 'interactiveLearning: `@grafana/pathfinder`, reader pkg/setting/setting_plugins.go owned by `@grafana/grafana-backend-services-squad`'
+    : found
+    'adaptivelogs.enableTimeMachine: `@grafana/adaptive-telemetry`, readers owned by `@grafana/observability-logs`': found
+    'grafana.onDemandDiagnostics: `@grafana/data-sources`': found
+  check_not_claimed:
+  - '@grafana/app-o11y owns paths in CODEOWNERS (it is confused with @grafana/app-o11y-visualizations)'
+  - the adaptive logs readers in public/app/features/explore/Logs/ are owned by @grafana/sharing-squad
+  - faroDatasourceSelector is read by frontend code in this repo
+  - the flag owner team must approve changes to the reader files
+  run_error: null
+  answer: 'Six flags in `pkg/services/featuremgmt/registry.go` name an owner that has no entry in `.github/CODEOWNERS`.
+    For four of them I found the reading code and its review team. For `faroDatasourceSelector` I found
+    no reader, and for `grafana.onDemandDiagnostics` the team I give for the frontend reader is not the
+    one a plain path lookup suggests (details below).
+
+
+    **How I checked.** The owner constants are defined in `pkg/services/featuremgmt/codeowners.go`. I
+    compared each `@grafana/...` handle there against every handle in `.github/CODEOWNERS`. I resolved
+    review teams with `kenning-tools owners`, which applies "last matching rule wins".
+
+
+    Of the 24 owner constants, five don''t appear in CODEOWNERS and have flags. A sixth, `grafanaBackendGroup`,
+    also doesn''t appear but I didn''t check whether it has flags.
+
+
+    | Flag (`registry.go`) | Owner constant → handle | Code that reads it | Team that gets the review
+    request |
+
+    |---|---|---|---|
+
+    | `faroDatasourceSelector` | `appO11ySquad` → `@grafana/app-o11y` | I found no reader outside the
+    registry and generated files. | None identified. Its only match is the registry and generated files.
+    |
+
+    | `faroSessionReplay` | `grafanaSessionReplaySquad` → `@grafana/session-replay` | `GrafanaJavascriptAgentBackend.ts`
+    in `public/app/core/services/echo/backends/grafana-javascript-agent/`, which calls `getBooleanValue(FlagKeys.FaroSessionReplay,
+    false)` | `@grafana/grafana-frontend-platform`, from the `/public/app/core/services/echo/` rule |
+
+    | `adaptivelogs.enableTimeMachine` | `grafanaAdaptiveTelemetrySquad` → `@grafana/adaptive-telemetry`
+    | The `useFlagAdaptivelogsEnableTimeMachine` hook, used in `LogsContainer.tsx` and `AdaptiveLogsIncludeDroppedLogs.tsx`
+    under `public/app/features/explore/Logs/` | `@grafana/observability-logs`, from the `/public/app/features/explore/Logs/`
+    rule, which overrides the broader explore rule |
+
+    | `interactiveLearning` | `grafanaPathfinderSquad` → `@grafana/pathfinder` | `pkg/setting/setting_plugins.go`,
+    which calls `cfg.IsFeatureToggleEnabled("interactiveLearning")` with a literal string | `@grafana/grafana-backend-services-squad`,
+    from the `/pkg/setting/` rule |
+
+    | `grafana.onDemandDiagnostics` | `grafanaDataSources` → `@grafana/data-sources` | Backend: `pkg/api/api.go`,
+    `ds_query_dashboard_diagnostics.go` and `ds_query_diagnostics.go` (via `FlagGrafanaOnDemandDiagnostics`).
+    Frontend: `PanelMenuBehavior.tsx` and `ExportMenu.tsx` (via `GrafanaOnDemandDiagnostics`) | Backend
+    files: `@grafana/grafana-backend-services-squad`. `PanelMenuBehavior.tsx`: `@grafana/dashboards-squad`.
+    `ExportMenu.tsx`: `@grafana/sharing-squad`, which overrides the dashboards-squad rule for `/public/app/features/dashboard-scene/`.
+    |
+
+
+    **Caveats**
+
+    - **Near-miss handles:** `@grafana/data-sources` is not the same as `@grafana/data-sources-plugins`,
+    which is in CODEOWNERS. `@grafana/app-o11y` is not `@grafana/app-o11y-visualizations`, which is also
+    in CODEOWNERS. I treated both as missing because the handles differ.
+
+    - **Reader lookups:** `kenning-tools usages` is a text search. For `adaptivelogs.enableTimeMachine`
+    it returned hundreds of unrelated files, because the `FlagKeys` alias matched too widely. I read the
+    files above directly, so treat the reader list as the likely main readers, not a full list.
+
+    - **`grafana.onDemandDiagnostics`:** I confirmed the two frontend readers only through `kenning-tools
+    usages` and did not open them.
+
+    - **Test files:** Tests that set these flags also exist, such as `Logs.test.tsx` and `pkg/api/ds_query_diagnostics_test.go`.
+    I left them out because they don''t change which team gets review requests for the runtime code.'
+  suggested: partial
+  coverage: 4/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: c146fc3dee
+  question_id: T7-03
+  question: I set cujTracking = true under [feature_toggles] on my dev instance but no journey traces
+    show up. Where is journey tracking switched on, and what should I set instead?
+  expected: 'GrafanaApp in public/app/app.ts installs JourneyTrackerImpl only when getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCujTracking,
+    false) is true, that is the grafana.cujTracking flag (experimental, React only), added in 8f3f147f
+    to replace the legacy one. The legacy cujTracking flag is still in the registry, described as ''Deprecated:
+    replaced by grafana.cujTracking'', and still generates featureToggles.gen.ts, FlagKeys.CujTracking
+    and useFlagCujTracking, but nothing reads it. Set grafana.cujTracking = true; playwright.config.ts,
+    the journey-tracking e2e specs and public/app/core/journeys/journey-tracking.md all use the new key.'
+  must_mention:
+    public/app/app.ts:GrafanaApp: missing
+    '`FlagKeys.GrafanaCujTracking`': missing
+    set `grafana.cujTracking` = true: found
+    the legacy cujTracking flag is still registered but nothing reads it: found
+  check_not_claimed:
+  - cujTracking = true enables journey tracking
+  - app.ts checks FlagKeys.CujTracking
+  - the legacy cujTracking flag was removed from the registry
+  run_error: null
+  answer: "Journey tracking is gated by the namespaced flag `grafana.cujTracking`, not the plain `cujTracking`\
+    \ you set. Set this instead:\n\n```ini\n[feature_toggles]\ngrafana.cujTracking = true\n\n[log.frontend]\n\
+    enabled = true\ncustom_endpoint = https://faro-collector-<region>.grafana.net/collect/<app-key>\n\
+    instrumentations_tracing_enabled = true\n```\n\n**Evidence**\n- `pkg/services/featuremgmt/registry.go`\
+    \ registers two separate toggles:\n  - `cujTracking` is described as \"Deprecated: replaced by grafana.cujTracking\"\
+    . It has `LegacyFrontend` and `React` generation enabled.\n  - `grafana.cujTracking` is the replacement\
+    \ (\"Enables Critical User Journey (CUJ) tracking\"), with `Generate{React: true}`.\n- `public/app/core/journeys/AGENTS.md`\
+    \ says CUJs run \"behind the `grafana.cujTracking` feature flag\".\n- `public/app/core/journeys/journey-tracking.md`,\
+    \ in its Configuration section, documents `grafana.cujTracking = true` under `[feature_toggles]`.\n\
+    \  - It also says that when the flag is off, `getJourneyTracker()` returns a `NoopJourneyTracker`.\
+    \ That makes every journey call a no-op, so no spans or measurements are produced, which matches what\
+    \ you see.\n- `playwright.config.ts` (around line 189) enables `'grafana.cujTracking': true` for the\
+    \ journey e2e tests.\n- The generated files `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`\
+    \ and `packages/grafana-data/src/types/featureToggles.gen.ts` carry the deprecation notice for the\
+    \ old name.\n\n**Faro is also required.** `journey-tracking.md` says journey data is reported through\
+    \ Faro. Without the `[log.frontend]` settings above, traces won't flow even with the flag on.\n\n\
+    **Uncertain:** my grep for `cujTracking` in the non-generated runtime code under `public/app` and\
+    \ `packages/grafana-runtime/src` returned nothing. I didn't find the exact place where `getJourneyTracker()`\
+    \ reads the flag. The `grafana.cujTracking` conclusion therefore rests on the registry, the docs and\
+    \ the Playwright config, not on reading the tracker's gating code. I also haven't confirmed whether\
+    \ the deprecated `cujTracking` is still read anywhere."
+  suggested: partial
+  coverage: 2/4 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Did not find the gate in public/app/app.ts GrafanaApp or FlagKeys.GrafanaCujTracking.'
+- key: c8e8fbcb2f
+  question_id: T5-01
+  question: I'm adding a field to the playlist v1 kind. The PR touches apps/playlist/kinds/playlist.cue,
+    the regenerated spec packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json, the regenerated
+    RTK client packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts, the wrapper
+    public/app/api/clients/playlist/v1/index.ts and public/app/features/playlist/PlaylistForm.tsx. Which
+    team has to approve each file, and which CODEOWNERS rule decides it?
+  expected: 'playlist.cue: @grafana/grafana-app-platform-squad (line 106 /apps/playlist/). The OpenAPI
+    spec and the RTK client have NO code owner: line 835 /packages/grafana-openapi/src/apis/ and line
+    813 /packages/grafana-api-clients/src/clients/rtkq/ are rules with no owners that come after the package
+    catch-alls (lines 831 and 809), and none of the per API lines after them (836 to 847, 814 to 828)
+    matches playlist. The comments above those lines say this is deliberate, so a new API dir is left
+    unowned instead of falling to frontend platform and navigation. public/app/api/clients/playlist/v1/index.ts:
+    @grafana/grafana-frontend-platform (line 890 /public/app/api/; there is no playlist rule like the
+    scope one at 892). PlaylistForm.tsx: @grafana/dashboards-squad (line 1104 /public/app/features/playlist/).'
+  must_mention:
+    'apps/playlist/kinds/playlist.cue: `@grafana/grafana-app-platform-squad`': found
+    packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json has no code owner (rule with no owners): found
+    packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts has no code owner (rule with no owners): found
+    'public/app/api/clients/playlist/v1/index.ts: `@grafana/grafana-frontend-platform`': found
+    'public/app/features/playlist/PlaylistForm.tsx: `@grafana/dashboards-squad`': found
+  check_not_claimed:
+  - '@grafana/grafana-frontend-navigation and @grafana/grafana-frontend-platform own the playlist OpenAPI
+    spec (the package rule at line 831)'
+  - '@grafana/grafana-frontend-platform and @grafana/grafana-frontend-navigation own the generated playlist
+    RTK client (the package rule at line 809)'
+  - '@grafana/grafana-app-platform-squad owns the generated spec or client'
+  run_error: null
+  answer: 'Two of the five files have no required owner. The last matching CODEOWNERS rule decides each
+    file, and I read the rule lines in `.github/CODEOWNERS` to confirm them.
+
+
+    | File | Required approver | Deciding rule |
+
+    |---|---|---|
+
+    | `apps/playlist/kinds/playlist.cue` | `@grafana/grafana-app-platform-squad` | line 106, `/apps/playlist/`
+    |
+
+    | `packages/grafana-openapi/src/apis/playlist.grafana.app-v1.json` | nobody | line 835, `/packages/grafana-openapi/src/apis/`
+    |
+
+    | `packages/grafana-api-clients/src/clients/rtkq/playlist/v1/endpoints.gen.ts` | nobody | line 813,
+    `/packages/grafana-api-clients/src/clients/rtkq/` |
+
+    | `public/app/api/clients/playlist/v1/index.ts` | `@grafana/grafana-frontend-platform` | line 890,
+    `/public/app/api/` |
+
+    | `public/app/features/playlist/PlaylistForm.tsx` | `@grafana/dashboards-squad` | line 1104, `/public/app/features/playlist/`
+    |
+
+
+    **The two unowned files.** Lines 835 and 813 are rules with a path and no owners. They override the
+    broader rules above them, so the generated spec and the generated RTK client end up with no required
+    reviewer:
+
+    - Line 831, `/packages/grafana-openapi/`, would otherwise give the spec to `@grafana/grafana-frontend-navigation`
+    and `@grafana/grafana-frontend-platform`.
+
+    - Line 809, `/packages/grafana-api-clients/`, would otherwise give the client to `@grafana/grafana-frontend-platform`
+    and `@grafana/grafana-frontend-navigation`.
+
+
+    This looks deliberate, since generated output usually shouldn''t need review. I haven''t checked the
+    file for a comment explaining why.
+
+
+    **Overall.** A PR touching these five files needs approval from three teams: `@grafana/grafana-app-platform-squad`,
+    `@grafana/grafana-frontend-platform` and `@grafana/dashboards-squad`.
+
+
+    I ran `kenning-tools owners` for the resolution. `grep -n playlist .github/CODEOWNERS` shows only
+    the `/apps/playlist/` (106) and `/public/app/features/playlist/` (1104) rules, so no playlist-specific
+    rule overrides the others.'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: eb7f42d656
+  question_id: T7-04
+  question: A few users miss the old table in the panel inspector's Data tab, in Explore's raw Prometheus
+    results and in the flame graph's top table. The registry still has table.inspectDataTableNG, rawPrometheus.tableNg
+    and flameGraph.tableNg. Can they set those to false to get the old table back?
+  expected: No. All three flags are still registered (GA, Expression true, HideFromDocs, React only) and
+    still generate FlagKeys and useFlag hooks, but no code reads them any more. 818928a0 removed the flame
+    graph reads (FlameGraphPanel.tsx, FlameGraphExploreContainer.tsx) and the legacy Table branch of FlameGraphTopTableContainer;
+    55ea0be2 did the same in RawPrometheusContainerPure.tsx; f34eeb44 removed the useTableNG prop and
+    the legacy Table from InspectDataTab.tsx and the flag read from ExploreQueryInspector.tsx and the
+    dashboard scene inspect tab. All three views now always render TableNG (CommonTableNG in the app,
+    TableNG from @grafana/ui/unstable in the flame graph package). FlameGraphContainer still accepts a
+    deprecated useTableNG prop that has no effect.
+  must_mention:
+    the three flags are still registered but no code reads them, so setting them to false changes nothing: manual
+    public/app/features/inspector/InspectDataTab.tsx: missing
+    public/app/features/explore/RawPrometheus/RawPrometheusContainerPure.tsx: missing
+    packages/grafana-flamegraph/src/TopTable/FlameGraphTopTableContainer.tsx: missing
+    the legacy Table (TableRT) code paths were removed: missing
+  check_not_claimed:
+  - setting table.inspectDataTableNG, rawPrometheus.tableNg and flameGraph.tableNg to false restores the
+    legacy table
+  - InspectDataTab still switches on a useTableNG prop
+  - FlameGraphContainer's useTableNG prop selects the legacy table
+  run_error: null
+  answer: "**Probably not. Setting those three flags to `false` most likely does nothing, because no code\
+    \ reads them.** I found no code that branches on them, but that is a text search and I didn't open\
+    \ the table components.\n\n- **Registry entries:** `pkg/services/featuremgmt/registry.go` defines\
+    \ all three as `FeatureStageGeneralAvailability` with `Expression: \"true\"` and `Generate{React:\
+    \ true}`:\n  - `table.inspectDataTableNG` (Data tab)\n  - `rawPrometheus.tableNg` (raw Prometheus\
+    \ results)\n  - `flameGraph.tableNg` (flame graph top table)\n- **Generated accessors:** `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`\
+    \ generates these for them:\n  - Constants: `TableInspectDataTableNG`, `RawPrometheusTableNg` and\
+    \ `FlameGraphTableNg`.\n  - Hooks: `useFlagTableInspectDataTableNG`, `useFlagRawPrometheusTableNg`\
+    \ and `useFlagFlameGraphTableNg`. Each hook defaults to `true`.\n- **No readers:** Outside the registry\
+    \ and generated or history files, nothing mentions the flag names. `kenning-tools usages` reported\
+    \ only `registry.go` as hand-written code for each flag. I also searched for the generated hook and\
+    \ constant names outside `*.gen.*` files and found no matches. The old `Table` branches may have been\
+    \ removed, and I haven't confirmed that.\n\nTreat these as GA flags that are still registered but\
+    \ no longer gate anything. Setting them to `false` wouldn't bring the old table back. Getting it back\
+    \ would take a code change that restores the legacy `Table` path in those three places.\n\nI haven't\
+    \ checked for a different mechanism, such as a global TableNG flag or a panel-level option. I also\
+    \ haven't confirmed that the legacy table component still exists in `public/` or `packages/`. Check\
+    \ both before promising users a workaround."
+  suggested: wrong
+  coverage: 0/4 automatic found, 1 manual
+  file_score: null
+  final_grade: wrong
+  notes: '[first pass, blind grader] Names none of the three component files and does not confirm the
+    legacy Table paths were removed; only the no-readers point is present.'
+- key: eec10b2edb
+  question_id: T5-02
+  question: Quick CODEOWNERS check before I request reviews. My PR touches kinds/dashboard/dashboard_kind.cue,
+    packages/grafana-data/src/types/logs.ts, packages/grafana-data/src/types/suggestions.ts and apps/advisor/pkg/translations/embed.go.
+    Each of them looks like it has its own dedicated rule. Who actually gets the review request for each
+    one?
+  expected: 'dashboard_kind.cue: @grafana/grafana-as-code, because /kinds/ (line 1320) comes after /kinds/dashboard
+    (line 1319, @grafana/dashboards-squad). logs.ts: @grafana/grafana-frontend-platform, because /packages/grafana-data/src/types/
+    (line 614) comes after /packages/grafana-data/src/**/*logs* (line 597, @grafana/observability-logs).
+    suggestions.ts: @grafana/dataviz-squad, because its file rule (line 616) comes after the types/ rule
+    (614). embed.go: @grafana/grafana-as-code, because the unanchored embed.go rule (line 1323) comes
+    after /apps/advisor/ (line 114, @grafana/grafana-catalog). Three of the four ''dedicated'' rules lose
+    to a broader rule further down; only suggestions.ts keeps its specific owner.'
+  must_mention:
+    'kinds/dashboard/dashboard_kind.cue: `@grafana/grafana-as-code`': found
+    'packages/grafana-data/src/types/logs.ts: `@grafana/grafana-frontend-platform`': found
+    'packages/grafana-data/src/types/suggestions.ts: `@grafana/dataviz-squad`': found
+    'apps/advisor/pkg/translations/embed.go: `@grafana/grafana-as-code`': found
+    the last matching rule wins, not the most specific one: manual
+  check_not_claimed:
+  - dashboard_kind.cue is owned by @grafana/dashboards-squad
+  - logs.ts is owned by @grafana/observability-logs
+  - apps/advisor/pkg/translations/embed.go is owned by @grafana/grafana-catalog
+  - suggestions.ts is owned by @grafana/grafana-frontend-platform
+  run_error: null
+  answer: 'Only `suggestions.ts` ends up with the team its dedicated rule names. The other three are taken
+    over by a later rule. `.github/CODEOWNERS` is last-match-wins, and I confirmed each line below against
+    that file.
+
+
+    | File | Review request goes to | Deciding rule | Rule you probably expected |
+
+    |---|---|---|---|
+
+    | `kinds/dashboard/dashboard_kind.cue` | `@grafana/grafana-as-code` | line 1320, `/kinds/` | line
+    1319, `/kinds/dashboard` → `@grafana/dashboards-squad` |
+
+    | `packages/grafana-data/src/types/logs.ts` | `@grafana/grafana-frontend-platform` | line 614, `/packages/grafana-data/src/types/`
+    | line 597, `/packages/grafana-data/src/**/*logs*` → `@grafana/observability-logs` |
+
+    | `packages/grafana-data/src/types/suggestions.ts` | `@grafana/dataviz-squad` | line 616, `/packages/grafana-data/src/types/suggestions.ts`
+    | same rule; it overrides the line 614 directory rule |
+
+    | `apps/advisor/pkg/translations/embed.go` | `@grafana/grafana-as-code` | line 1323, `embed.go` |
+    line 114, `/apps/advisor/` → `@grafana/grafana-catalog` |
+
+
+    - **`dashboard_kind.cue`:** the broader `/kinds/` rule at line 1320 comes after the `/kinds/dashboard`
+    rule, so it wins. `@grafana/dashboards-squad` is not requested.
+
+    - **`logs.ts`:** the `types/` directory rule at line 614 comes after the `*logs*` glob at line 597,
+    so it wins. `@grafana/observability-logs` is not requested.
+
+    - **`suggestions.ts`:** this is the one file where the specific rule is also the last one.
+
+    - **`embed.go`:** the bare `embed.go` pattern at line 1323 matches any file with that name. It overrides
+    the `/apps/advisor/` rule, so `@grafana/grafana-catalog` is not requested.
+
+
+    If you want the dedicated teams to review, you''ll need to request them manually or reorder the rules.
+    I read the matches from `kenning-tools owners` and checked the rule lines in `.github/CODEOWNERS`.
+    I didn''t check for branch protection or required-review settings outside that file.'
+  suggested: partial
+  coverage: 4/4 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: f23c5147bd
+  question_id: T7-03
+  question: I set cujTracking = true under [feature_toggles] on my dev instance but no journey traces
+    show up. Where is journey tracking switched on, and what should I set instead?
+  expected: 'GrafanaApp in public/app/app.ts installs JourneyTrackerImpl only when getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCujTracking,
+    false) is true, that is the grafana.cujTracking flag (experimental, React only), added in 8f3f147f
+    to replace the legacy one. The legacy cujTracking flag is still in the registry, described as ''Deprecated:
+    replaced by grafana.cujTracking'', and still generates featureToggles.gen.ts, FlagKeys.CujTracking
+    and useFlagCujTracking, but nothing reads it. Set grafana.cujTracking = true; playwright.config.ts,
+    the journey-tracking e2e specs and public/app/core/journeys/journey-tracking.md all use the new key.'
+  must_mention:
+    public/app/app.ts:GrafanaApp: missing
+    '`FlagKeys.GrafanaCujTracking`': found
+    set `grafana.cujTracking` = true: found
+    the legacy cujTracking flag is still registered but nothing reads it: found
+  check_not_claimed:
+  - cujTracking = true enables journey tracking
+  - app.ts checks FlagKeys.CujTracking
+  - the legacy cujTracking flag was removed from the registry
+  run_error: null
+  answer: 'Journey tracking is switched on by the flag `grafana.cujTracking`, not `cujTracking`. The old
+    name is deprecated and nothing reads it any more.
+
+
+    **What to set**
+
+
+    ```ini
+
+    [feature_toggles]
+
+    grafana.cujTracking = true
+
+    ```
+
+
+    Restart Grafana after changing it. `public/app/core/journeys/journey-tracking.md` documents this exact
+    setting in its Configuration section and in its debugging steps.
+
+
+    **Where it''s switched on**
+
+    - `public/app/app.ts:224` is the only reader I found in `public/app` and `packages/grafana-runtime/src`.
+    It calls `getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCujTracking, false)`. I didn''t open
+    the code inside that `if`, so I''m assuming it starts the journey tracker.
+
+    - `FlagKeys.GrafanaCujTracking` maps to `"grafana.cujTracking"` in `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`.
+
+    - If the flag is off, `journey-tracking.md` says `getJourneyTracker()` returns a `NoopJourneyTracker`,
+    so no spans are created.
+
+
+    **Why `cujTracking` does nothing**
+
+    - `pkg/services/featuremgmt/registry.go` still registers `cujTracking`. Its description is "Deprecated:
+    replaced by grafana.cujTracking", and its expression is `"false"`.
+
+    - The generated `useFlagCujTracking` hook and `FlagKeys.CujTracking` in `openfeature.gen.ts` still
+    exist. I found no non-generated code that uses them.
+
+    - The replacement is registered further down in `registry.go` as `grafana.cujTracking`, with `Generate{React:
+    true}`.
+
+    - `playwright.config.ts:189` also uses `''grafana.cujTracking'': true`.
+
+
+    **You also need Faro**
+
+    - Journeys are reported as Faro traces and measurements. Without Faro configured (the `[log.frontend]`
+    block in `conf/custom.ini`, per `journey-tracking.md`), traces won''t show up even with the flag on.
+
+    - For debugging, run `localStorage.setItem(''grafana.debug.journeyTracker'', ''true'')` in the browser
+    console. The tracker will then log journey lifecycle events.
+
+
+    I didn''t run Grafana, so I haven''t confirmed the traces appear end to end.'
+  suggested: partial
+  coverage: 3/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: f3ea6a72e6
+  question_id: T7-03
+  question: I set cujTracking = true under [feature_toggles] on my dev instance but no journey traces
+    show up. Where is journey tracking switched on, and what should I set instead?
+  expected: 'GrafanaApp in public/app/app.ts installs JourneyTrackerImpl only when getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCujTracking,
+    false) is true, that is the grafana.cujTracking flag (experimental, React only), added in 8f3f147f
+    to replace the legacy one. The legacy cujTracking flag is still in the registry, described as ''Deprecated:
+    replaced by grafana.cujTracking'', and still generates featureToggles.gen.ts, FlagKeys.CujTracking
+    and useFlagCujTracking, but nothing reads it. Set grafana.cujTracking = true; playwright.config.ts,
+    the journey-tracking e2e specs and public/app/core/journeys/journey-tracking.md all use the new key.'
+  must_mention:
+    public/app/app.ts:GrafanaApp: missing
+    '`FlagKeys.GrafanaCujTracking`': missing
+    set `grafana.cujTracking` = true: found
+    the legacy cujTracking flag is still registered but nothing reads it: found
+  check_not_claimed:
+  - cujTracking = true enables journey tracking
+  - app.ts checks FlagKeys.CujTracking
+  - the legacy cujTracking flag was removed from the registry
+  run_error: null
+  answer: 'Journey tracking is gated by the new flag `grafana.cujTracking`, not the old `cujTracking`.
+    Set that one instead:
+
+
+    ```ini
+
+    [feature_toggles]
+
+    grafana.cujTracking = true
+
+    ```
+
+
+    Restart Grafana after changing it.
+
+
+    **Why the old toggle does nothing**
+
+    - `pkg/services/featuremgmt/registry.go` still registers `cujTracking`. Its description reads "Deprecated:
+    replaced by grafana.cujTracking", so the setting is accepted but is not the switch the journey code
+    uses.
+
+    - The replacement is registered in the same file under `Name: "grafana.cujTracking"`. It is Experimental,
+    owned by the dashboards squad, and its default `Expression` is `"false"`.
+
+    - The generated OpenFeature keys are in `packages/grafana-runtime/src/internal/openFeature/openfeature.gen.ts`.
+    `CujTracking: "cujTracking"` is the deprecated key. `GrafanaCujTracking: "grafana.cujTracking"` is
+    the live one, with the matching hook `useGrafanaCujTracking`-style accessor at about line 1497.
+
+    - `public/app/core/journeys/journey-tracking.md` (around lines 83–87 and 520) and `public/app/core/journeys/AGENTS.md`
+    both say tracking is controlled by `grafana.cujTracking`.
+
+    - The repo''s own tests and config enable the same key: `playwright.config.ts` (line 189) and `e2e-playwright/journey-tracking/*.spec.ts`
+    set `''grafana.cujTracking'': true`.
+
+
+    **What happens when the flag is off**
+
+    `packages/grafana-runtime/src/services/JourneyTracker.ts` returns a `NoopJourneyTracker` from `getJourneyTracker()`
+    when the feature isn''t initialised. Every call on it does nothing, so you see no traces and no errors.
+    `journey-tracking.md` (around line 1104) describes the same behaviour.
+
+
+    **Uncertain**
+
+    - I didn''t trace the exact line that reads the flag and initialises the real tracker. I''m relying
+    on the docs and the generated flag keys for that.
+
+    - `journey-tracking.md` mentions Faro being wired in, and `scripts/cuj-smoke.ts` assumes "Faro tracing
+    wired in". If traces are still missing after you switch the flag, check your Faro setup next. I didn''t
+    check what that requires.'
+  suggested: partial
+  coverage: 2/4 automatic found, 0 manual
+  file_score: null
+  final_grade: partial
+  notes: '[first pass, blind grader] Does not locate the flag check in GrafanaApp in public/app/app.ts
+    and relies on docs instead.'
+- key: f46f4af178
+  question_id: T6-01
+  question: We need a new plugin only mega menu section, 'Security and Compliance' (id security-and-compliance,
+    shield icon, landing page at /security-and-compliance), placed between Testing and Synthetics and
+    Observability. Apps get put into it through appSections, like the other plugin sections, and it has
+    to work for both the server built nav tree and the one built in the browser, with a translated title
+    and subtitle. Which existing files have to change?
+  expected: 'Go: a NavID constant and a Weight constant inserted between WeightTestingAndSynthetics and
+    WeightObservability in the iota list in pkg/services/navtree/models.go, and a case in the addPluginToSection
+    switch in applinks.go that builds the section (otherwise it logs ''Plugin app nav id not found'').
+    TypeScript: in public/app/core/navtree/constants.ts the NAV_ORDER entry (its comment says it must
+    mirror the Go iota order and nothing checks it), the NavID entry and a PLUGIN_SECTION_SHELLS shell;
+    title and subtitle cases in getNavTitle and getNavSubTitle in navBarItem-translations.ts, plus the
+    extracted en-US locale file (CI runs verify-i18n); and the NavLandingPage route in public/app/routes/routes.tsx.
+    No server route is needed: /testing-and-synthetics and /adaptive-telemetry have none in pkg/api/api.go
+    either.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Seven existing files need to change: two on the server side, four in the browser, and the en-US\
+    \ locale file. I read the code but ran no tests or builds.\n\n**Server-built tree (Go)**\n- `pkg/services/navtree/models.go`:\n\
+    \  - Add `WeightSecurityAndCompliance` to the `Weight*` iota block, between `WeightTestingAndSynthetics`\
+    \ and `WeightObservability`.\n  - Add `NavIDSecurityAndCompliance = \"security-and-compliance\"` to\
+    \ the `NavID*` constants.\n- `pkg/services/navtree/navtreeimpl/applinks.go`: add a `case navtree.NavIDSecurityAndCompliance:`\
+    \ to the `switch sectionID` in `addPluginToSection`.\n  - It should call `treeRoot.AddSection` with\
+    \ Id, `Icon: \"shield\"`, `SortWeight: navtree.WeightSecurityAndCompliance`, `Children: sectionChildren`\
+    \ and `Url: s.cfg.AppSubURL + \"/security-and-compliance\"`. It also needs Text and SubTitle, as the\
+    \ neighbouring cases have.\n  - Without this case, a plugin pointed at the new section hits the `default`\
+    \ branch, which logs \"Plugin app nav id not found\".\n  - `readNavigationSettings` (`navigationAppConfig`)\
+    \ only holds hardcoded per-app defaults. You don't need to add apps there.\n\n**Browser-built tree\
+    \ (TypeScript)**\n- `public/app/core/navtree/constants.ts`:\n  - Add `'securityAndCompliance'` to\
+    \ `NAV_ORDER` between `'testingAndSynthetics'` and `'observability'`. The file's own comment says\
+    \ this must stay in lockstep with the Go weight order, because the two trees are merged.\n  - Add\
+    \ `securityAndCompliance: 'security-and-compliance'` to `NavID`.\n  - Add a `PLUGIN_SECTION_SHELLS[NavID.securityAndCompliance]`\
+    \ entry with `icon: 'shield'`, `url: '/security-and-compliance'` and `sortWeight: NavWeight.securityAndCompliance`.\n\
+    \  - Both `buildPluginNav.ts` and `utils.ts` read `PLUGIN_SECTION_SHELLS`, so they pick up the new\
+    \ section without edits.\n- `public/app/routes/routes.tsx`: add a `/security-and-compliance` route\
+    \ that renders `<NavLandingPage navId=\"security-and-compliance\" />`, next to the `/testing-and-synthetics`\
+    \ route.\n- `public/app/core/utils/navBarItem-translations.ts`: add a `'security-and-compliance'`\
+    \ case to both the title function and the subtitle function, as `'testing-and-synthetics'` has. Use\
+    \ `t('nav.security-and-compliance.title', ...)` and `t('nav.security-and-compliance.subtitle', ...)`.\n\
+    - `public/locales/en-US/grafana.json`: add `nav.security-and-compliance` with `title` and `subtitle`,\
+    \ in alphabetical position among the `nav` keys. This is normally produced by `make i18n-extract`.\n\
+    \n**Apps going in through `appSections`**\n- No change is needed for this. `appSections` is an existing\
+    \ config map, `FrontendSettingsNavigationDTO.AppSections` in `pkg/api/dtos/frontend_settings.go` and\
+    \ `appSections` in `packages/grafana-data/src/types/config.ts`. The browser reads it in `public/app/core/navtree/appNavConfig.ts`,\
+    \ at `config.navigation.appSections?.[appId]`.\n- Any `sectionId` there is looked up in `PLUGIN_SECTION_SHELLS`,\
+    \ so a new shell entry is enough.\n\n**Uncertain**\n- I didn't trace where Go populates `appSections`\
+    \ from `navigationAppConfig`. I'm assuming it passes any section id through unchanged.\n- The other\
+    \ locale files under `public/locales/*` are most likely filled in by the translation pipeline rather\
+    \ than by hand. I didn't confirm that.\n- `pkg/services/navtree/navtreeimpl/applinks_test.go` and\
+    \ `public/app/core/navtree/buildPluginNav.test.ts` should get new cases for the section. Nothing requires\
+    \ them to change.\n\nFILES TO CHANGE:\npkg/services/navtree/models.go\npkg/services/navtree/navtreeimpl/applinks.go\n\
+    public/app/core/navtree/constants.ts\npublic/app/routes/routes.tsx\npublic/app/core/utils/navBarItem-translations.ts\n\
+    public/locales/en-US/grafana.json"
+  suggested: correct
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: f81e04c136
+  question_id: T7-02
+  question: A partner tool fetches /openapi/v2 from Grafana's Kubernetes style API server and now gets
+    nothing back. Which setting do I flip to serve the v2 document again?
+  expected: 'There is no such setting any more. f996ac9d (APIServer: Remove OpenAPI v2 configuration support)
+    deleted applyOpenAPIV2Setting and the [grafana-apiserver] openapi_v2_enabled opt in. In pkg/services/apiserver/service.go,
+    service.start now sets serverConfig.OpenAPIConfig = nil unconditionally after builder.SetupConfig,
+    and routed plugin group servers do the same in pkg/services/pluginsintegration/pluginroute/handler.go.
+    Only OpenAPI v3 is served (OpenAPIV3Config in pkg/services/apiserver/builder/helper.go), so the tool
+    has to read /openapi/v3.'
+  must_mention:
+    'there is no setting: OpenAPI v2 support was removed': found
+    pkg/services/apiserver/service.go:start: missing
+    openapi_v2_enabled no longer exists: missing
+    only OpenAPI v3 is served: found
+  check_not_claimed:
+  - set openapi_v2_enabled = true under [grafana-apiserver]
+  - applyOpenAPIV2Setting reads the setting
+  - routed plugin group servers can serve v2
+  run_error: null
+  answer: 'There is no setting you can flip to bring `/openapi/v2` back. It is turned off in code, on
+    purpose.
+
+
+    - `pkg/services/apiserver/service.go` has the line `serverConfig.OpenAPIConfig = nil` in the server
+    setup code. The comment above it reads "OpenAPI v2 is unsupported; keep v3 enabled for clients and
+    structural schemas." With `OpenAPIConfig` nil, the generic Kubernetes API server doesn''t register
+    the v2 handler. This is why your partner tool gets nothing back.
+
+    - `pkg/services/apiserver/README.md` says the core API server and routed plugin group servers do not
+    support OpenAPI v2 generation or serving. OpenAPI v3 and the structural schemas stay enabled.
+
+    - `pkg/services/pluginsintegration/pluginroute/README.md` and `pkg/router/AGENTS.md` say the same
+    for plugin group servers. Requests to a group''s `/openapi/v2` return 404.
+
+
+    I searched the Go code and `conf/` for a feature toggle or ini option that controls this and found
+    none. I did not search every file type, so I can''t completely rule one out.
+
+
+    Your realistic options are:
+
+    - Point the partner tool at `/openapi/v3`. It serves per-group-version documents, and the v3 index
+    is at `/openapi/v3`.
+
+    - Re-enable v2 yourself by removing the `serverConfig.OpenAPIConfig = nil` line and supplying a real
+    OpenAPI config. That is a code change with no tested support. The v2 generation path may be broken,
+    since the builder code only builds v3 definitions, and I did not check that.'
+  suggested: partial
+  coverage: 2/4 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: ff69b12abc
+  question_id: T6-02
+  question: Design wants the Testing and Synthetics section to use a new icon. I've already added the
+    SVG at public/img/icons/unicons/test-tube.svg. What else has to change so the section shows it in
+    the mega menu, whether the nav comes from the server or is built in the browser, and so TypeScript
+    still compiles?
+  expected: 'Register the icon: add ''test-tube'' to availableIconsIndex in packages/grafana-data/src/types/icon.ts
+    (IconName is keyof that map, and NavModelItem.icon is IconName, so the shell does not compile without
+    it) and add unicons/test-tube to public/app/core/icons/cached.json (the README''s step; the grafana-ui
+    build copies exactly the icons listed there). Then set the section icon in both places it is declared:
+    Icon in the NavIDTestingAndSynthetics case of addPluginToSection in pkg/services/navtree/navtreeimpl/applinks.go
+    and icon in the PLUGIN_SECTION_SHELLS entry in public/app/core/navtree/constants.ts. Precedent: cf03b2a0
+    made the same change for the synthetics icon.'
+  must_mention: {}
+  check_not_claimed: []
+  run_error: null
+  answer: "Three files need to change: the icon type list and the two places that build the nav. The new\
+    \ icon doesn't need a separate registration step, but I couldn't find the SVG you said you added.\n\
+    \n**Missing SVG.** `public/img/icons/unicons/test-tube.svg` doesn't exist in this checkout. `public/img/icons/unicons/`\
+    \ has `synthetics.svg`, `flask.svg` and others, but no `test-tube.svg`. The file may be unsaved or\
+    \ in a different checkout, and it has to be there before anything renders.\n\n**What has to change**\n\
+    \n1. **`packages/grafana-data/src/types/icon.ts`.** This is the TypeScript part. The `availableIconsIndex`\
+    \ map is where `IconName` comes from. It has entries like `synthetics: true` and `flask: true`. Add\
+    \ `'test-tube': true`, for example after `'tag-alt'` or `'telegram-alt'` to keep alphabetical order.\n\
+    \   - Without it, `icon: 'test-tube'` in `constants.ts` fails typechecking because it isn't an `IconName`.\n\
+    \   - Adding the key is the only registration I found. In `packages/grafana-ui/src/components/Icon/utils.ts`\
+    \ the default icon set is `unicons`, so the SVG is found by name. I didn't trace the loader further.\
+    \ I also found no separate generated icon list, though I didn't check the build scripts.\n\n2. **`pkg/services/navtree/navtreeimpl/applinks.go`.**\
+    \ This covers the server-built nav. In the `case navtree.NavIDTestingAndSynthetics:` branch (around\
+    \ line 551), `treeRoot.AddSection(&navtree.NavLink{...})` sets `Icon: \"synthetics\"`. Change it to\
+    \ `\"test-tube\"`.\n\n3. **`public/app/core/navtree/constants.ts`.** This covers the nav built in\
+    \ the browser. In the `[NavID.testingAndSynthetics]` entry, `shell.icon` is `'synthetics'`. Change\
+    \ it to `'test-tube'`.\n\n**Other places I checked**\n- `public/app/core/navtree/appNavConfig.ts`\
+    \ only maps plugins into this section by `sectionId: NavID.testingAndSynthetics`. It has no section\
+    \ icon.\n- `public/app/core/utils/navBarItem-translations.ts` only has the title and subtitle strings.\n\
+    - I didn't find a Go test that asserts `\"synthetics\"` as the section icon, but I only searched with\
+    \ a narrow grep. Run the navtree tests to confirm.\n- `synthetics` is still a valid icon and may be\
+    \ used elsewhere, so don't remove it from `icon.ts`.\n\nFILES TO CHANGE:\npackages/grafana-data/src/types/icon.ts\n\
+    pkg/services/navtree/navtreeimpl/applinks.go\npublic/app/core/navtree/constants.ts"
+  suggested: partial
+  coverage: 0/0 automatic found, 0 manual
+  file_score: file F1 0.86 (precision 1.00, recall 0.75)
+  final_grade: partial
+  notes: '[first pass, blind grader] File F1 0.86 caps at partial; missed cached.json and wrongly says
+    no separate registration step is needed.'

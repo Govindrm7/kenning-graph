@@ -1,0 +1,12 @@
+{
+  "claude_version": "2.1.295 (Claude Code)",
+  "graphify_version": "graphify 0.9.130",
+  "kenning_version": "0.0.1",
+  "max_budget_usd": 2.0,
+  "model": "claude-sonnet-5-5",
+  "prompt_version": "44c698638431",
+  "run_id": "otel-coord-v1",
+  "suite": "otel-coord",
+  "target_commit": "0c6828312fa25c2562310b6771b91cf9c7e56d46",
+  "target_repo": "https://github.com/open-telemetry/opentelemetry-demo"
+}

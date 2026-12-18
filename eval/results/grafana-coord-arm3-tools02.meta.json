@@ -1,0 +1,12 @@
+{
+  "claude_version": "2.1.295 (Claude Code)",
+  "graphify_version": "graphify 0.9.130",
+  "kenning_version": "0.0.1",
+  "max_budget_usd": 2.0,
+  "model": "claude-sonnet-5-5",
+  "prompt_version": "44c698638431",
+  "run_id": "grafana-coord-arm3-tools02",
+  "suite": "grafana-coord",
+  "target_commit": "7b66d77db415cd7be8ce138bc33ff6050c038f34",
+  "target_repo": "https://github.com/grafana/grafana"
+}

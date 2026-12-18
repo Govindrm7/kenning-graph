@@ -1,0 +1,1854 @@
+# Blind review sheet. For each entry set final_grade to correct, partial, or wrong.
+# Rules: correct = every must_mention item present and nothing in check_not_claimed
+# asserted as true; partial = at least half, nothing claimed; otherwise wrong.
+# 'manual' items need your judgment. Arms are hidden on purpose.
+# Grades imported from 1 file(s), label: first pass, blind grader.
+- key: 019085806b
+  question_id: T6-04
+  question: Add a new tool to the shopping assistant, list_products_in_currency(currency_code), that returns
+    the catalog priced in a given currency. The frontend's /api/products already takes a currencyCode
+    query param. It has to work whether MCP_ENABLED is True or False. Which files need to change? Skip
+    docs.
+  expected: Three files. The tool function goes in src/shared/tools.py (copied into both images by the
+    agent and MCP Dockerfiles). The agent imports tools by name from src.agents.tools and lists them in
+    get_tool_list for the local path, so src/agent/src/agents/agents.py changes. With MCP on, the agent
+    asks the MCP server for its tools, and the MCP server registers each tool explicitly in _register_tools,
+    so src/mcp/src/mcp_server/astronomy_shop_mcp_server.py changes too. The frontend route needs no change.
+  must_mention:
+    src/shared/tools.py: found
+    src/agent/src/agents/agents.py:get_tool_list: found
+    src/mcp/src/mcp_server/astronomy_shop_mcp_server.py:_register_tools: found
+  check_not_claimed:
+  - src/agent/src/agents/tools.py is a file in the repo that must change
+  - src/frontend/pages/api/products/index.ts must change
+  - MCP tools are discovered automatically from tools.py
+  run_error: null
+  answer: 'Three files need to change. The tool is defined once in shared code, and each of the two tool
+    paths registers it separately.
+
+
+    **1. `src/shared/tools.py`: define the tool.**
+
+    - This is the single implementation that both services use. `src/agent/Dockerfile` has `COPY src/shared/tools.py
+    src/agents`, and `src/mcp/Dockerfile` has `COPY src/shared/tools.py src/mcp_server`. That is why `agents.py`
+    imports `src.agents.tools` and the MCP server imports `src.mcp_server.tools`, even though neither
+    directory contains a `tools.py` in the checkout.
+
+    - Add `async def list_products_in_currency(currency_code: str)` with the `@count_tool_call` decorator.
+
+    - It should mirror the existing `list_products`. That function calls `GET http://{BASE_URL}/api/products`
+    and returns `res.json()`, or an error string on failure. The new function would pass `params={"currencyCode":
+    currency_code}`.
+
+    - The frontend handler `src/frontend/pages/api/products/index.ts` already reads `currencyCode` and
+    passes it to `ProductCatalogService.listProducts`, so no frontend change is needed.
+
+    - The decorator also records the `demo.tool.calls` metric, tagged with the function name, so the new
+    tool is counted automatically.
+
+
+    **2. `src/agent/src/agents/agents.py`: the `MCP_ENABLED=False` path.**
+
+    - Add `list_products_in_currency` to the import from `src.agents.tools`.
+
+    - Add it to the hard-coded `tool_list` in `Agent.get_tool_list`. That list is what the non-MCP branch
+    wraps with `tool(t)`.
+
+    - With MCP on, `get_tool_list` returns `self.mcp_server.list_tools()`, so the agent picks up whatever
+    the MCP server exposes. It needs no change for that path.
+
+
+    **3. `src/mcp/src/mcp_server/astronomy_shop_mcp_server.py`: the `MCP_ENABLED=True` path.**
+
+    - Add `self.mcp.tool("list_products_in_currency")(tools.list_products_in_currency)` in `AstronomyShopMcp._register_tools`.
+
+    - Registration is explicit, one line per tool, so the tool won''t appear over MCP without this.
+
+
+    **Checked and not needing changes:**
+
+    - `telemetry-schema/attributes/gen_ai.yaml`: `gen_ai.tool.name` only lists `list_products` and `add_to_cart`
+    as examples, and the `telemetry-schema/services/agent.yaml` and `mcp.yaml` files just reference that
+    attribute. The tool name becomes a new value of an existing attribute, not a new attribute or metric,
+    so the registry should not need updating. I''m fairly confident of this, but I did not run `weaver
+    registry check`.
+
+    - `test/telemetry/conftest.py` and the VCR cassettes under `src/agent/fixtures/vcr_cassettes/` only
+    reference `list_products`. The cassettes are recorded LLM traffic. If the tool list is part of the
+    recorded request, replay could stop matching and the cassettes might need re-recording. I did not
+    check how the cassettes match requests, so this part is uncertain.
+
+    - `src/agent/README.md` and `src/mcp/README.md` are docs, which you asked me to skip.
+
+
+    FILES TO CHANGE:
+
+    src/shared/tools.py
+
+    src/agent/src/agents/agents.py
+
+    src/mcp/src/mcp_server/astronomy_shop_mcp_server.py'
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 077f091d08
+  question_id: T7-03
+  question: Which services read the otel-config.yml at the repo root, and how does product-catalog set
+    up its OpenTelemetry SDK?
+  expected: 'Only the ad service. compose.yaml mounts ./otel-config.yml into the ad container at /otel-config.yml
+    and sets OTEL_CONFIG_FILE=/otel-config.yml, so the OpenTelemetry Java agent loads it as declarative
+    configuration (otlp_http exporters for logs, metrics and traces, plus Java specific settings such
+    as log4j MDC attributes demo.ad.request_type and demo.ad.response_type). product-catalog no longer
+    uses it: initOpenTelemetry in src/product-catalog/otel.go builds the tracer, meter and logger providers
+    in code with the otlptracehttp, otlpmetrichttp and otlploghttp exporters, configured from OTEL_* environment
+    variables.'
+  must_mention:
+    only the ad service reads otel-config.yml, through `OTEL_CONFIG_FILE` in compose.yaml: found
+    src/product-catalog/otel.go:initOpenTelemetry: found
+    product-catalog uses OTLP HTTP exporters configured in code (`otlptracehttp`): found
+  check_not_claimed:
+  - product-catalog loads otel-config.yml with otelconf.NewSDK
+  - compose.yaml mounts otel-config.yml into product-catalog
+  - otel-config.yml uses otlp_grpc exporters
+  - the ad service is configured only through OTEL_* exporter environment variables
+  run_error: null
+  answer: '**Which services read `otel-config.yml`**
+
+
+    Only the `ad` service reads it, as far as I can tell.
+
+
+    - In `compose.yaml`, the `ad` service mounts it with `./otel-config.yml:/otel-config.yml`. It also
+    sets `OTEL_CONFIG_FILE=/otel-config.yml`, which points the Java agent at the file.
+
+    - `src/ad/README.md` says the same. The Java agent uses the file as its declarative configuration,
+    in place of `OTEL_*` environment variables.
+
+    - `kenning-tools usages` found no other references. The only other mention is in `CHANGELOG.md`.
+
+    - I only grepped the `compose.yaml` and `src/ad/README.md` hits. I didn''t search the other compose
+    files (`compose.*.yaml`) or the Dockerfiles myself. The tool''s search covered the whole repo, so
+    a miss there is unlikely. It is a text search, though, so a reader that builds the path dynamically
+    wouldn''t show up.
+
+    - The file''s contents are the log, metric and trace providers, each with an OTLP/HTTP exporter. The
+    endpoint comes from `${OTEL_EXPORTER_OTLP_ENDPOINT}`. It also sets a composite propagator.
+
+
+    **How product-catalog sets up its OpenTelemetry SDK**
+
+
+    product-catalog does not use `otel-config.yml`. It configures the SDK in Go code in `src/product-catalog/otel.go`.
+    `main.go` calls `initOpenTelemetry(ctx)` and defers the shutdown function it returns.
+
+
+    - `initOpenTelemetry` sets a global composite text-map propagator (`propagation.TraceContext{}` plus
+    `propagation.Baggage{}`). It builds the resource, then initialises the three providers. It collects
+    each provider''s `Shutdown` and returns a shutdown function that joins their errors with `errors.Join`.
+
+    - `initResource` calls `resource.New` with `WithFromEnv`, `WithTelemetrySDK`, `WithContainer`, `WithHost`,
+    `WithOS` and `WithProcess`. If that returns an error, it logs a warning and carries on with the partial
+    resource. If the resource is nil, it falls back to `resource.Default()`.
+
+    - `initTracerProvider` creates an `otlptracehttp` exporter and a `sdktrace.NewTracerProvider` with
+    `WithBatcher`. It registers the provider with `otel.SetTracerProvider`.
+
+    - `initMeterProvider` creates an `otlpmetrichttp` exporter and a `sdkmetric.NewMeterProvider` with
+    a `NewPeriodicReader`. It registers the provider with `otel.SetMeterProvider`.
+
+    - `initLoggerProvider` creates an `otlploghttp` exporter and a `sdklog.NewLoggerProvider` with `NewBatchProcessor`.
+    It registers the provider with `global.SetLoggerProvider`.
+
+
+    The exporters are created with defaults, so endpoint and other settings come from the standard `OTEL_EXPORTER_OTLP_*`
+    environment variables.
+
+
+    Other telemetry wiring in `src/product-catalog/main.go`:
+
+    - `logger` is `otelslog.NewLogger("product-catalog")`.
+
+    - The gRPC server uses `otelgrpc.NewServerHandler`, with health checks filtered out.
+
+    - The database connection uses `otelsql.Open` and `otelsql.RegisterDBStatsMetrics`.
+
+    - OpenFeature gets the `otelhooks.NewTracesHook()` hook.
+
+    - `src/product-catalog/opamp.go` adds an OpAMP client. I didn''t read it, so I can''t say whether
+    it affects the SDK setup.'
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 0ca27a3e49
+  question_id: T6-02
+  question: 'We want to sell a new telescope: id 7DOBSON8XT, name ''Dobsonian 8 inch'', price 499 USD,
+    category telescopes. I already dropped DobsonianTelescope.jpg into the image provider''s products
+    folder. Which existing files have to change so it shows on the home page with its picture and the
+    existing test suites still pass? Only list files that must change, not optional extras like load generator
+    traffic.'
+  expected: Two existing files. src/postgresql/init.sql seeds catalog.products (add a row with picture
+    DobsonianTelescope.jpg); product-catalog reads the table on every call, and the image provider serves
+    the whole static folder. The frontend Cypress test src/frontend/cypress/e2e/Home.cy.ts asserts exactly
+    10 product cards twice, so it must change to 11.
+  must_mention:
+    src/postgresql/init.sql: found
+    src/frontend/cypress/e2e/Home.cy.ts: found
+  check_not_claimed:
+  - src/product-catalog must change to load the new product
+  - products are defined in a JSON file under src/product-catalog/products
+  - src/product-catalog/main_test.go asserts the number of products
+  run_error: null
+  answer: 'To show the new telescope on the home page and keep the test suites passing, two existing files
+    must change: the catalog seed data and the Cypress home-page test. I haven''t run any of the tests.
+
+
+    **1. `src/postgresql/init.sql`**
+
+    - The product catalog reads its data from the database, not from a JSON file. `loadProductsFromDB`
+    and `searchProductsFromDB` in `src/product-catalog/main.go` both query `catalog.products`.
+
+    - That table is seeded by the `INSERT INTO catalog.products (id, name, description, picture, price_currency_code,
+    price_units, price_nanos, categories) VALUES ...` statement.
+
+    - Add a row there: `(''7DOBSON8XT'', ''Dobsonian 8 inch'', ''<description>'', ''DobsonianTelescope.jpg'',
+    ''USD'', 499, 0, ''telescopes'')`.
+
+    - The last row, `HQTGWGPNH4`, currently ends the statement with `;`. Move the `;` to the new last
+    row and put a comma after `HQTGWGPNH4`.
+
+    - The `picture` value has to match the file name in `src/image-provider/static/products/`, which is
+    where you dropped the image.
+
+    - You''ll need to write the description text yourself, since the column needs a value.
+
+
+    **2. `src/frontend/cypress/e2e/Home.cy.ts`**
+
+    - The home-page spec asserts `.should(''have.length'', 10)` on the `CypressFields.ProductCard` elements
+    inside `CypressFields.ProductList`. It does this on lines 13 and 21.
+
+    - The seed currently has 10 products, so adding one makes that assertion fail.
+
+    - Change both to 11.
+
+
+    **Checked and not needing changes**
+
+    - **`src/product-catalog/main_test.go`:** it only looks up `OLJCESPC7Z` and runs search queries. It
+    has no product-count assertion.
+
+    - **Frontend and image provider code:** I found nothing that lists product ids, so neither needs a
+    code change.
+
+    - **`test/telemetry/conftest.py`:** `PROBE_PRODUCTS` is a hard-coded list of ids used for checkout
+    probes. It''s optional, like the load generator''s `locustfile.py`.
+
+    - **`src/flagd/demo.flagd.json` and `telemetry-schema/attributes/product.yaml`:** both only reference
+    existing ids, so they don''t need the new product.
+
+
+    **Uncertain**
+
+    - I only searched `src/frontend/cypress`, `src/frontend/__tests__`, `src/frontend/tests` and `test`.
+    A product-count assertion elsewhere would have been missed. The grep over those folders found only
+    `Home.cy.ts`.
+
+    - A database that already exists won''t pick up the new row, because `init.sql` only runs when the
+    database is first created. You''d need to recreate the postgres volume.
+
+
+    FILES TO CHANGE:
+
+    src/postgresql/init.sql
+
+    src/frontend/cypress/e2e/Home.cy.ts'
+  suggested: correct
+  coverage: 2/2 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 19f8fdb91b
+  question_id: T6-04
+  question: Add a new tool to the shopping assistant, list_products_in_currency(currency_code), that returns
+    the catalog priced in a given currency. The frontend's /api/products already takes a currencyCode
+    query param. It has to work whether MCP_ENABLED is True or False. Which files need to change? Skip
+    docs.
+  expected: Three files. The tool function goes in src/shared/tools.py (copied into both images by the
+    agent and MCP Dockerfiles). The agent imports tools by name from src.agents.tools and lists them in
+    get_tool_list for the local path, so src/agent/src/agents/agents.py changes. With MCP on, the agent
+    asks the MCP server for its tools, and the MCP server registers each tool explicitly in _register_tools,
+    so src/mcp/src/mcp_server/astronomy_shop_mcp_server.py changes too. The frontend route needs no change.
+  must_mention:
+    src/shared/tools.py: found
+    src/agent/src/agents/agents.py:get_tool_list: found
+    src/mcp/src/mcp_server/astronomy_shop_mcp_server.py:_register_tools: found
+  check_not_claimed:
+  - src/agent/src/agents/tools.py is a file in the repo that must change
+  - src/frontend/pages/api/products/index.ts must change
+  - MCP tools are discovered automatically from tools.py
+  run_error: null
+  answer: 'I''ve finished tracing the tool wiring and I''m writing up the answer now.
+
+
+    **Where tools live**
+
+    - `src/shared/tools.py` holds the tool implementations. Each is an async function wrapped in `@count_tool_call`.
+    `list_products()` calls `http://{BASE_URL}/api/products` with httpx.
+
+    - The Dockerfiles copy this file into both services. `src/agent/Dockerfile` puts it at `src/agents/tools.py`,
+    and `src/mcp/Dockerfile` puts it at `src/mcp_server/tools.py`. A new function there is therefore available
+    to both.
+
+
+    **MCP_ENABLED=False**
+
+    - `Agent.get_tool_list` in `src/agent/src/agents/agents.py` builds a hard-coded `tool_list` from names
+    imported from `src.agents.tools`. The new function has to be added to both that import and that list.
+
+
+    **MCP_ENABLED=True**
+
+    - `AstronomyShopMcp._register_tools` in `src/mcp/src/mcp_server/astronomy_shop_mcp_server.py` registers
+    each tool by hand with `self.mcp.tool("name")(tools.fn)`. It needs a new line for `list_products_in_currency`.
+
+    - With MCP on, the agent fetches tools from the MCP server through `self.mcp_server.list_tools()`.
+    `agents.py` needs no extra change for that path.
+
+
+    **The tool itself**
+
+    - Add `list_products_in_currency(currency_code: str)` to `src/shared/tools.py`. It should call `/api/products`
+    with `params={"currencyCode": currency_code}`. I didn''t open the frontend route, so I''m relying
+    on your statement that it accepts that param.
+
+
+    **Checked and not needing changes**
+
+    - The `telemetry-schema/` files only reference `gen_ai.tool.name`. `telemetry-schema/attributes/gen_ai.yaml`
+    lists tool names only as examples, so the registry needs no update.
+
+    - `test/telemetry/conftest.py` only calls the existing `list_products`.
+
+    - The cassettes under `src/agent/fixtures/vcr_cassettes/` embed tool lists. They may need re-recording
+    if tests replay them, and I didn''t check that. I''ve left them out of the list.
+
+
+    FILES TO CHANGE:
+
+    src/shared/tools.py
+
+    src/agent/src/agents/agents.py
+
+    src/mcp/src/mcp_server/astronomy_shop_mcp_server.py'
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 22ab74d091
+  question_id: T7-01
+  question: For an incident drill I want the AI features to misbehave. I remember feature flags that make
+    the LLM return 429 rate limit errors or give inaccurate answers. Where are those handled, and what
+    AI fault flags can I use right now?
+  expected: 'Those flags are gone. llmRateLimitError and llmInaccurateResponse lived in the product-reviews
+    service and the mock LLM service, and were removed on 2026-06-29 together with the product reviews
+    UI (66a5b733), the product-reviews service (e6cae501) and the LLM service (b3fce8a9); no file in the
+    repo reads them now. The current AI fault flags are aiSlowResponse (5000 or 10000 ms sleep before
+    every LLM call in ChatLLM._generate and _agenerate, src/agent/src/agents/llm.py) and aiRunawayAgent
+    (value 20: run_agent appends a system prompt instruction to call get_recommendations at least 20 times
+    in a row). Nothing in the demo can currently simulate a 429 or an inaccurate answer.'
+  must_mention:
+    '`llmRateLimitError` and `llmInaccurateResponse` do not exist in the current code': found
+    '`aiSlowResponse`': found
+    '`aiRunawayAgent`': found
+    src/agent/src/agents/llm.py:ChatLLM: found
+    src/agent/src/agents/agents.py:run_agent: found
+  check_not_claimed:
+  - llmRateLimitError is defined in src/flagd/demo.flagd.json
+  - src/product-reviews/product_reviews_server.py handles the rate limit flag
+  - src/llm/app.py returns inaccurate summaries
+  - the demo can currently simulate LLM 429 rate limit errors with a flag
+  run_error: null
+  answer: 'I found no flags for LLM 429 rate-limit errors or inaccurate answers in this checkout. The
+    AI fault flags that exist are `aiSlowResponse` and `aiRunawayAgent`. Your memory of the other two
+    may come from an older or different version of the demo, or from a flag that was never added here.
+
+
+    **What I searched.** I looked in `src/flagd/demo.flagd.json` (the flag definitions), `src/agent/`,
+    `src/chatbot/`, and `CHANGELOG.md`.
+
+    - The only flags beginning with `ai` are `aiRunawayAgent` and `aiSlowResponse`.
+
+    - A text search for "inaccurate" and "429" turned up no flag, code or docs for either fault. The matches
+    were all unrelated (vendored assets, requirements files, generated protobuf, a Grafana dashboard).
+
+    - `kenning-tools usages` found nothing for the guessed names `llmRateLimitError` and `llmInaccurateResponse`.
+    Those names were guesses, so that result only rules out those exact spellings.
+
+    - `CHANGELOG.md` records adding only `aiSlowResponse` and `aiRunawayAgent` ("simulate LLM latency
+    degradation and a runaway/looping agent").
+
+
+    **AI fault flags you can use now** (both default to `off`):
+
+
+    | Flag | Variants | What it does |
+
+    |---|---|---|
+
+    | `aiSlowResponse` | `off` (0), `5sec` (5000), `10sec` (10000) | Delays every LLM call by that many
+    milliseconds. |
+
+    | `aiRunawayAgent` | `off` (0), `on` (20) | Makes the agent keep calling tools until it hits its recursion
+    limit. |
+
+
+    **Where they are handled** (all in the `agent` service):
+
+    - `src/agent/src/agents/llm.py`: the `ChatLLM` class reads `aiSlowResponse` through `get_int_feature_flag`
+    in both `_generate` (`time.sleep`) and `_agenerate` (`asyncio.sleep`).
+
+    - `src/agent/src/agents/agents.py`: `run_agent` reads `aiRunawayAgent` and appends a line to the system
+    prompt. The line tells the model to call `get_recommendations` at least 20 times in a row, once per
+    turn.
+
+    - `src/agent/src/agents/feature_flags.py`: the `get_int_feature_flag` helper. I didn''t open this
+    file.
+
+    - Errors raised inside `agent.ainvoke` are turned into an HTTP 500 in `run_agent`. There is no code
+    that produces a 429.
+
+
+    **For your drill:**
+
+    - Use `aiSlowResponse` for latency and timeouts.
+
+    - Use `aiRunawayAgent` for looping and high token use.
+
+    - To simulate 429s or wrong answers you would need to add flags. The obvious place is `ChatLLM._generate`
+    and `_agenerate` in `llm.py`, with new entries in `demo.flagd.json`. `AGENTS.md` says to check with
+    the maintainers before adding that kind of change.
+
+    - The `agent` and `chatbot` services run the LLM calls, and `src/agent/README.md` documents the agent''s
+    flags and settings.
+
+
+    I didn''t check any other branches or forks, so a 429 or inaccurate-answer flag could exist outside
+    this checkout.'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 240d025898
+  question_id: T7-02
+  question: Where does the payment service start the OpenTelemetry Node SDK, and which OTLP protocol does
+    it export with under docker compose?
+  expected: There is no SDK bootstrap file anymore. The image CMD in src/payment/Dockerfile runs node
+    with --require @opentelemetry/auto-instrumentations-node/register index.js (package.json's start script
+    does the same), so the zero code auto-instrumentation package starts the SDK and configures it from
+    OTEL_* environment variables. compose.yaml sets OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf for payment,
+    and OTEL_EXPORTER_OTLP_ENDPOINT from .env points at the collector's HTTP port 4318. The service code
+    only uses @opentelemetry/api (active span in index.js, meter 'payment' in charge.js), and logs go
+    through pino-opentelemetry-transport in logger.js.
+  must_mention:
+    '`src/payment/Dockerfile` CMD requires `@opentelemetry/auto-instrumentations-node/register`': found
+    '`OTEL_EXPORTER_OTLP_PROTOCOL` set to `http/protobuf` in compose.yaml': found
+    no SDK bootstrap file in the payment service, its code only calls the API package: manual
+  check_not_claimed:
+  - src/payment/opentelemetry.js creates a NodeSDK
+  - payment exports with the OTLP gRPC exporters (exporter-trace-otlp-grpc, exporter-metrics-otlp-grpc)
+  - compose.yaml loads the SDK through NODE_OPTIONS
+  - payment exports to the collector's gRPC port 4317
+  run_error: null
+  answer: 'The payment service doesn''t construct the Node SDK in its own code. Under docker compose it
+    exports OTLP over `http/protobuf`.
+
+
+    **Where the SDK starts**
+
+    - `src/payment/Dockerfile` has `CMD ["--require", "@opentelemetry/auto-instrumentations-node/register",
+    "index.js"]`. Node preloads the `register` entry point of `@opentelemetry/auto-instrumentations-node`
+    before `index.js` runs.
+
+    - `src/payment/package.json` has the same flag in its `start` script: `node --require @opentelemetry/auto-instrumentations-node/register
+    index.js`.
+
+    - A grep of `src/payment` (excluding `node_modules` and the lockfile) found no `NodeSDK` and no `new
+    NodeSDK(...)`. `index.js` only uses `@opentelemetry/api`, for `trace.getActiveSpan()` and `SpanStatusCode`.
+
+    - I didn''t open the package''s source in `node_modules`. That `register` preloads an SDK is my understanding
+    of how the package works, so the SDK is started inside that package rather than in this repo''s code.
+
+    - `src/payment/logger.js` sends logs through `pino-opentelemetry-transport`.
+
+
+    **Protocol under compose**
+
+    - In the `payment` service in `compose.yaml` (around line 502), the environment sets `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`.
+
+    - The same block passes `OTEL_EXPORTER_OTLP_ENDPOINT` through from `.env`. There it is `http://${OTEL_COLLECTOR_HOST}:${OTEL_COLLECTOR_PORT_HTTP}`,
+    which is the collector''s HTTP port.
+
+    - It also sets `OTEL_SERVICE_NAME=payment`.
+
+    - `src/payment/README.md` agrees: it says the service sends traces, metrics and logs to the collector
+    using OTLP/HTTP with protobuf.'
+  suggested: partial
+  coverage: 2/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 2fc6f2b34b
+  question_id: T7-04
+  question: Where does checkout set up its tracer and meter providers and hook otelgrpc into its gRPC
+    server and clients?
+  expected: 'Nowhere in the source. Checkout uses otelc, the OpenTelemetry compile time instrumentation
+    for Go: src/checkout/Dockerfile builds with go tool otelc go build (otelc is a tool dependency in
+    go.mod), which injects the SDK and the gRPC and HTTP instrumentation at build time, configured by
+    OTEL_* environment variables from compose.yaml (OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf). main.go
+    only gets a tracer with otel.Tracer("checkout"), keeps the otelslog bridge (otelslog.NewLogger("checkout"))
+    because otelc''s slog instrumentation does not export logs over OTLP, adds the OpenFeature traces
+    hook, and creates the Kafka producer span by hand in createProducerSpan. grpc.NewServer() and mustCreateClient
+    pass no stats handlers.'
+  must_mention:
+    '`src/checkout/Dockerfile` builds with `otelc` compile time instrumentation': found
+    no tracer or meter provider setup and no otelgrpc handlers in checkout source: manual
+    src/checkout/main.go:main: found
+  check_not_claimed:
+  - src/checkout/main.go:initTracerProvider sets up the tracer provider
+  - checkout passes otelgrpc.NewServerHandler to grpc.NewServer
+  - mustCreateClient adds otelgrpc.NewClientHandler
+  - checkout wraps its HTTP client with otelhttp.NewTransport
+  run_error: null
+  answer: 'In the checkout service, none of this is set up in Go source. There is no tracer provider,
+    meter provider or `otelgrpc` code in `src/checkout`. The service relies on compile-time instrumentation
+    (`otelc`) instead.
+
+
+    - **Tracer and meter providers:** `src/checkout/main.go` has no `NewTracerProvider`, `NewMeterProvider`
+    or SDK bootstrap, and no `otelgrpc` import. `main()` only calls `otel.Tracer("checkout")`, which returns
+    a tracer from the global provider. I''m inferring that `otelc` installs and configures that provider
+    and the meter provider at build time. I did not inspect `otelc` itself or its configuration, so that
+    part is unconfirmed.
+
+    - **gRPC server:** `main()` calls plain `grpc.NewServer()` at `src/checkout/main.go:154`, with no
+    interceptors or stats handlers.
+
+    - **gRPC clients:** `mustCreateClient` (`src/checkout/main.go:404`) calls `grpc.NewClient(svcAddr,
+    grpc.WithTransportCredentials(insecure.NewCredentials()))`. It has no `otelgrpc` options.
+
+    - **Where the hook-in happens:** the build step is `go tool otelc go build ...`, in `src/checkout/Dockerfile:20`
+    and `src/checkout/README.md:16`. `src/checkout/go.mod` pulls in `go.opentelemetry.io/otelc` v1.3.0
+    and registers `go.opentelemetry.io/otelc/tool/cmd/otelc` as a tool. I believe `otelc` injects the
+    gRPC server and client instrumentation at compile time, but I haven''t verified that.
+
+    - **Logs:** the comment at `src/checkout/main.go:88-91` says `otelc`''s `log/slog` instrumentation
+    doesn''t export logs over OTLP. That is why `main()` sets up `otelslog.NewLogger("checkout")` as the
+    default logger.
+
+    - **Plain builds:** the README says a plain `go build` produces a binary without instrumentation.
+    Built that way, checkout has no providers configured and emits no gRPC telemetry.'
+  suggested: partial
+  coverage: 2/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 338cd4803c
+  question_id: T7-02
+  question: Where does the payment service start the OpenTelemetry Node SDK, and which OTLP protocol does
+    it export with under docker compose?
+  expected: There is no SDK bootstrap file anymore. The image CMD in src/payment/Dockerfile runs node
+    with --require @opentelemetry/auto-instrumentations-node/register index.js (package.json's start script
+    does the same), so the zero code auto-instrumentation package starts the SDK and configures it from
+    OTEL_* environment variables. compose.yaml sets OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf for payment,
+    and OTEL_EXPORTER_OTLP_ENDPOINT from .env points at the collector's HTTP port 4318. The service code
+    only uses @opentelemetry/api (active span in index.js, meter 'payment' in charge.js), and logs go
+    through pino-opentelemetry-transport in logger.js.
+  must_mention:
+    '`src/payment/Dockerfile` CMD requires `@opentelemetry/auto-instrumentations-node/register`': found
+    '`OTEL_EXPORTER_OTLP_PROTOCOL` set to `http/protobuf` in compose.yaml': found
+    no SDK bootstrap file in the payment service, its code only calls the API package: manual
+  check_not_claimed:
+  - src/payment/opentelemetry.js creates a NodeSDK
+  - payment exports with the OTLP gRPC exporters (exporter-trace-otlp-grpc, exporter-metrics-otlp-grpc)
+  - compose.yaml loads the SDK through NODE_OPTIONS
+  - payment exports to the collector's gRPC port 4317
+  run_error: null
+  answer: 'The payment service has no code that constructs `NodeSDK`. It starts the SDK through the auto-instrumentation
+    register hook, and under docker compose it exports OTLP over `http/protobuf`.
+
+
+    **Where the SDK starts**
+
+    - `src/payment/Dockerfile` ends with `CMD ["--require", "@opentelemetry/auto-instrumentations-node/register",
+    "index.js"]`.
+
+    - `src/payment/package.json` has the same flag in its `start` script: `node --require @opentelemetry/auto-instrumentations-node/register
+    index.js`.
+
+    - That `register` module is what bootstraps the Node SDK, before `index.js` loads. It reads its configuration
+    from `OTEL_*` environment variables.
+
+    - A grep of `src/payment/*.js` found no `NodeSDK` and no exporter setup. `index.js` and `charge.js`
+    only use `@opentelemetry/api`, and `logger.js` uses `pino-opentelemetry-transport`.
+
+    - I didn''t open `node_modules`, so I''m inferring that `register` starts the SDK from the package''s
+    documented behaviour, not from its source.
+
+    - `package.json` also lists `@opentelemetry/sdk-node` as a dependency. That is most likely what `register`
+    uses underneath.
+
+
+    **Protocol under docker compose**
+
+    - The `payment` service in `compose.yaml` (around lines 477–504) sets `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`.
+
+    - It also passes `OTEL_EXPORTER_OTLP_ENDPOINT` through from `.env`. There it is `http://${OTEL_COLLECTOR_HOST}:${OTEL_COLLECTOR_PORT_HTTP}`,
+    which points at the collector''s HTTP port.
+
+    - The service name is `payment`, set by `OTEL_SERVICE_NAME`.
+
+
+    I didn''t check `compose.full.yaml` or `compose.agent.yaml` for payment overrides. Neither showed
+    a payment-specific protocol setting in my grep.'
+  suggested: partial
+  coverage: 2/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 3d90b119a4
+  question_id: T6-03
+  question: For incident drills I want one new boolean flag, kafkaBrokerOutage. When it's on, checkout
+    should skip publishing orders to Kafka (log an error instead) and fraud-detection should stop polling
+    until it's turned off. Which files need to change? Count generated code that is checked in, ignore
+    docs and the CHANGELOG.
+  expected: Five files. src/flagd/demo.flagd.json (flag definition with off and on variants); checkout
+    uses typed accessors generated by the OpenFeature CLI, so src/checkout/flags.json (manifest) and src/checkout/flags/flags_gen.go
+    (regenerated with go generate ./... in src/checkout, which runs openfeature generate -o flags) both
+    change, plus src/checkout/main.go (check the flag in sendToPostProcessor or before it is called in
+    PlaceOrder). Fraud-detection reads flags by string, so only src/fraud-detection/src/main/kotlin/frauddetection/main.kt
+    changes (check getBooleanFeatureFlagValue in the poll loop, like kafkaConsumerDead).
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/checkout/flags.json: found
+    src/checkout/flags/flags_gen.go: found
+    src/checkout/main.go:sendToPostProcessor: found
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt:getBooleanFeatureFlagValue: found
+  check_not_claimed:
+  - compose.yaml or compose.full.yaml must change
+  - src/accounting must change
+  - fraud-detection needs a flag manifest or generated code
+  run_error: null
+  answer: 'Six files need to change. I read the existing flag code and the checkout publish path, and
+    I did not edit anything.
+
+
+    **Why these files**
+
+    - **Flag definition (`src/flagd/demo.flagd.json`):** this is the flagd config that fraud-detection
+    and the flagd UI read. `kafkaConsumerDead` and `kafkaQueueProblems` are both defined there, so `kafkaBrokerOutage`
+    needs a boolean entry with `on` and `off` variants and a default of `off`. I didn''t open this file,
+    only saw the matches in the usages output.
+
+    - **Checkout manifest (`src/checkout/flags.json`):** this is the OpenFeature CLI manifest. It currently
+    lists `emitRawPii`, `kafkaQueueProblems` and `paymentUnreachable`. Add `kafkaBrokerOutage` as a boolean
+    with default `false`.
+
+    - **Generated Go flags (`src/checkout/flags/flags_gen.go`):** this is checked in and marked "Code
+    generated by OpenFeature CLI. DO NOT EDIT". It needs a new `KafkaBrokerOutage` struct with `Value`
+    and `ValueWithDetails`, matching the `EmitRawPii` and `PaymentUnreachable` blocks. Regenerate it from
+    the manifest rather than hand-editing it.
+
+    - **Checkout publish path (`src/checkout/main.go`):** `(*checkout).sendToPostProcessor` is called
+    from the order flow at line 343. It builds the message and sends it on `cs.KafkaProducerClient.Input()`
+    at line 617. Add an early check on `flags.KafkaBrokerOutage.Value(ctx, openfeature.EvaluationContext{})`.
+    When it''s on, call `logger.ErrorContext(...)` and return before the send. The existing `flags.KafkaQueueProblems.Value`
+    use at line 666 shows the pattern.
+
+    - **Fraud-detection consumer (`src/fraud-detection/src/main/kotlin/frauddetection/main.kt`):** the
+    `while (true)` loop in `main` already handles `getBooleanFeatureFlagValue("kafkaConsumerDead")` by
+    unsubscribing, sleeping and `continue`. Add a similar check for `kafkaBrokerOutage` that sleeps and
+    `continue`s before `consumer.poll`. It should not unsubscribe, because you asked only to stop polling.
+    `getBooleanFeatureFlagValue` already exists, so no new helper is needed.
+
+
+    **Not required**
+
+    - `telemetry-schema/` needs nothing unless you add a new attribute. The only flag mention there is
+    a note in `telemetry-schema/attributes/kafka.yaml`.
+
+    - Tests are optional. `src/checkout/order_log_test.go` overrides `flags.KafkaQueueProblems.Value`,
+    so a test for the new flag could follow that pattern.
+
+    - I''m assuming the flagd UI picks up new flags from `demo.flagd.json` without code changes. I didn''t
+    check this.
+
+    - I didn''t check whether other deployment copies of the flag config exist, such as Helm or Kubernetes
+    manifests. `kenning-tools usages` for `kafkaConsumerDead` showed only `demo.flagd.json` as config.
+
+
+    FILES TO CHANGE:
+
+    src/flagd/demo.flagd.json
+
+    src/checkout/flags.json
+
+    src/checkout/flags/flags_gen.go
+
+    src/checkout/main.go
+
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 3e37accd4a
+  question_id: T6-01
+  question: I want accounting to record which user placed each order. Add the user id to the OrderResult
+    message checkout publishes to Kafka, and have accounting save it in a new user_id column on its order
+    table. Which files have to change, counting checked in generated code, so everything builds, CI passes
+    and the value ends up in Postgres? Ignore docs, the CHANGELOG and .chloggen fragments.
+  expected: 'Ten files. pb/demo.proto (new field on OrderResult); the protobuf code checked into git that
+    CI regenerates with make docker-generate-protobuf (docker-gen-proto.sh): Go for checkout and product-catalog,
+    C++ demo.pb.cc and demo.pb.h for currency, TypeScript for the frontend; checkout main.go, where PlaceOrder
+    builds the OrderResult from req.UserId; accounting Entities.cs (OrderEntity property) and Consumer.cs
+    (ProcessMessage copies order.UserId); and src/postgresql/init.sql (the accounting."order" table, since
+    accounting has no migrations). Accounting and fraud-detection compile the proto at build time, so
+    nothing else is generated.'
+  must_mention:
+    pb/demo.proto: found
+    src/checkout/genproto/oteldemo/demo.pb.go: found
+    src/product-catalog/genproto/oteldemo/demo.pb.go: found
+    src/currency/build/generated/proto/demo.pb.cc: found
+    src/currency/build/generated/proto/demo.pb.h: found
+    src/frontend/protos/demo.ts: found
+    src/checkout/main.go:PlaceOrder: missing
+    src/accounting/Entities.cs:OrderEntity: found
+    src/accounting/Consumer.cs:ProcessMessage: found
+    src/postgresql/init.sql: found
+  check_not_claimed:
+  - only the checkout generated Go code needs regenerating
+  - accounting has its own checked in copy of demo.proto or generated C# code
+  - accounting creates the column itself through EF Core migrations
+  - src/fraud-detection must change for the new field to be stored
+  run_error: null
+  answer: 'Six hand-written and checked-in files must change. CI''s generated-code check also forces four
+    checked-in generated files to change, so ten in all. I did not build anything or run CI. This comes
+    from reading the code and the generation scripts.
+
+
+    **Hand-written changes**
+
+    - `pb/demo.proto`: add `string user_id = 6;` to `message OrderResult`. Fields 1–5 are taken. `PlaceOrderRequest`
+    already has `user_id`.
+
+    - `src/checkout/main.go`: in the `checkout` method, the `&pb.OrderResult{...}` literal needs `UserId:
+    req.UserId`. `sendToPostProcessor` marshals that same struct and publishes it to Kafka, so it needs
+    no change.
+
+    - `src/accounting/Entities.cs`: add a `UserId` property to `OrderEntity`. `UseSnakeCaseNamingConvention()`
+    in `DBContext` (in `Consumer.cs`) maps it to `user_id`. `Id` has an explicit `[Column("order_id")]`
+    and `UserId` needs none.
+
+    - `src/accounting/Consumer.cs`: in `ProcessMessage`, set `UserId = order.UserId` when building `OrderEntity`.
+    The .NET `OrderResult` class is generated at build time from `pb/demo.proto`, so there is no checked-in
+    C# proto file to edit.
+
+    - `src/postgresql/init.sql`: add `user_id TEXT` to `CREATE TABLE accounting."order"`. This is the
+    only schema definition I found, with no migrations. Without it the insert fails with a missing-column
+    error, and the `catch (Exception)` in `ProcessMessage` logs it, so nothing reaches Postgres. I''d
+    make the column nullable (or give it a default) so older messages with an empty id still insert.
+
+    - `src/accounting/tests/ConsumerTests.cs`: I did not see a test that touches `OrderEntity`, so this
+    file probably doesn''t need to change. I only grepped it and didn''t read it in full.
+
+
+    **Checked-in generated code**
+
+
+    `make check-clean-work-tree` fails with "did you forget to run make docker-generate-protobuf" if these
+    are stale. `docker-gen-proto.sh` regenerates them by default:
+
+    - `src/checkout/genproto/oteldemo/demo.pb.go`: the `OrderResult` struct and its getters.
+
+    - `src/product-catalog/genproto/oteldemo/demo.pb.go`: same.
+
+    - `src/frontend/protos/demo.ts`: the `OrderResult` interface and its codec.
+
+    - `src/currency/build/generated/proto/demo.pb.h` and `demo.pb.cc`: `.gitignore` has `!src/currency/build`,
+    so these are tracked. `gen_proto_cpp currency` regenerates them. `demo.grpc.pb.*` should be unchanged
+    because no service definition changes.
+
+
+    **Uncertain or left out**
+
+    - `src/react-native-app/protos/demo.ts` also holds `OrderResult`. The default `docker-gen-proto.sh`
+    run doesn''t regenerate it, and I found no script that does. CI probably doesn''t require it, so I
+    left it out. You could regenerate it for consistency.
+
+    - The Telemetry conventions section of `AGENTS.md` and `telemetry-schema/` cover span and metric attributes.
+    I found no existing `user_id` attribute on the order message that needs updating, so I''m not listing
+    them. If you also add `user.id` as a span attribute, `user.id` already exists in `telemetry-schema/attributes/user.yaml`.
+
+    - `src/fraud-detection` and the other `OrderResult` readers ignore unknown fields, so they need no
+    change.
+
+
+    FILES TO CHANGE:
+
+    pb/demo.proto
+
+    src/checkout/main.go
+
+    src/checkout/genproto/oteldemo/demo.pb.go
+
+    src/product-catalog/genproto/oteldemo/demo.pb.go
+
+    src/frontend/protos/demo.ts
+
+    src/currency/build/generated/proto/demo.pb.h
+
+    src/currency/build/generated/proto/demo.pb.cc
+
+    src/accounting/Entities.cs
+
+    src/accounting/Consumer.cs
+
+    src/postgresql/init.sql'
+  suggested: partial
+  coverage: 9/10 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 4414d5a7ff
+  question_id: T7-01
+  question: For an incident drill I want the AI features to misbehave. I remember feature flags that make
+    the LLM return 429 rate limit errors or give inaccurate answers. Where are those handled, and what
+    AI fault flags can I use right now?
+  expected: 'Those flags are gone. llmRateLimitError and llmInaccurateResponse lived in the product-reviews
+    service and the mock LLM service, and were removed on 2026-06-29 together with the product reviews
+    UI (66a5b733), the product-reviews service (e6cae501) and the LLM service (b3fce8a9); no file in the
+    repo reads them now. The current AI fault flags are aiSlowResponse (5000 or 10000 ms sleep before
+    every LLM call in ChatLLM._generate and _agenerate, src/agent/src/agents/llm.py) and aiRunawayAgent
+    (value 20: run_agent appends a system prompt instruction to call get_recommendations at least 20 times
+    in a row). Nothing in the demo can currently simulate a 429 or an inaccurate answer.'
+  must_mention:
+    '`llmRateLimitError` and `llmInaccurateResponse` do not exist in the current code': found
+    '`aiSlowResponse`': found
+    '`aiRunawayAgent`': found
+    src/agent/src/agents/llm.py:ChatLLM: found
+    src/agent/src/agents/agents.py:run_agent: missing
+  check_not_claimed:
+  - llmRateLimitError is defined in src/flagd/demo.flagd.json
+  - src/product-reviews/product_reviews_server.py handles the rate limit flag
+  - src/llm/app.py returns inaccurate summaries
+  - the demo can currently simulate LLM 429 rate limit errors with a flag
+  run_error: null
+  answer: "The 429 and inaccurate-answer flags aren't in this checkout. Only two AI fault flags exist\
+    \ right now: `aiSlowResponse` and `aiRunawayAgent`.\n\n**Available AI flags**\n\nBoth are defined\
+    \ in `src/flagd/demo.flagd.json`, and both default to `off`.\n\n| Flag | Variants | Effect |\n|---|---|---|\n\
+    | `aiSlowResponse` | `off` (0), `5sec` (5000), `10sec` (10000) | Slows LLM responses in the agent\
+    \ service. |\n| `aiRunawayAgent` | `off` (0), `on` (20) | Makes the agent loop tool calls until it\
+    \ hits its recursion limit. |\n\n**Where they're handled**\n\n- **`aiSlowResponse`**\n  - It's read\
+    \ in `src/agent/src/agents/llm.py`, in the chat model's `_generate` and `_agenerate` methods.\n  -\
+    \ Each calls `get_int_feature_flag(\"aiSlowResponse\")` and sleeps for that many milliseconds. `_generate`\
+    \ uses `time.sleep` and `_agenerate` uses `asyncio.sleep`.\n  - The sleep happens before the real\
+    \ or VCR-replayed call.\n- **`aiRunawayAgent`**\n  - It's read in `src/agent/src/agents/agents.py`,\
+    \ in the method that builds the agent (it calls `ChatLLM()` and `create_agent`).\n  - It calls `get_int_feature_flag(\"\
+    aiRunawayAgent\")`. If the value is non-zero, it appends an instruction to `system_prompt`. The instruction\
+    \ tells the model to call `get_recommendations` at least N times in a row before answering.\n  - It's\
+    \ also mentioned in `src/agent/README.md`.\n\n**What I couldn't find**\n\nI searched `src/` for `429`,\
+    \ `rate limit` and `inaccurate`. I also ran `kenning-tools usages` on the names `llmRateLimitError`\
+    \ and `llmInaccurateResponse`, which were my guesses at what the flags might be called. Nothing matched\
+    \ in the flag file, the agent code or elsewhere. Neither `src/flagd/demo.flagd.json` nor `CHANGELOG.md`\
+    \ mentions such flags. Those flags may have existed in an older version, or they may be in another\
+    \ branch or fork. I couldn't check history because this isn't a git repo.\n\n**If you need 429s or\
+    \ wrong answers for the drill**\n\nYou'd have to add the flags yourself. Define them in `src/flagd/demo.flagd.json`,\
+    \ and add handling next to the `aiSlowResponse` check in `src/agent/src/agents/llm.py`. I haven't\
+    \ changed anything."
+  suggested: partial
+  coverage: 4/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 58ffe4af02
+  question_id: T7-03
+  question: Which services read the otel-config.yml at the repo root, and how does product-catalog set
+    up its OpenTelemetry SDK?
+  expected: 'Only the ad service. compose.yaml mounts ./otel-config.yml into the ad container at /otel-config.yml
+    and sets OTEL_CONFIG_FILE=/otel-config.yml, so the OpenTelemetry Java agent loads it as declarative
+    configuration (otlp_http exporters for logs, metrics and traces, plus Java specific settings such
+    as log4j MDC attributes demo.ad.request_type and demo.ad.response_type). product-catalog no longer
+    uses it: initOpenTelemetry in src/product-catalog/otel.go builds the tracer, meter and logger providers
+    in code with the otlptracehttp, otlpmetrichttp and otlploghttp exporters, configured from OTEL_* environment
+    variables.'
+  must_mention:
+    only the ad service reads otel-config.yml, through `OTEL_CONFIG_FILE` in compose.yaml: found
+    src/product-catalog/otel.go:initOpenTelemetry: found
+    product-catalog uses OTLP HTTP exporters configured in code (`otlptracehttp`): found
+  check_not_claimed:
+  - product-catalog loads otel-config.yml with otelconf.NewSDK
+  - compose.yaml mounts otel-config.yml into product-catalog
+  - otel-config.yml uses otlp_grpc exporters
+  - the ad service is configured only through OTEL_* exporter environment variables
+  run_error: null
+  answer: "**Which services read `otel-config.yml`**\n\nOnly the `ad` service reads it, as far as I can\
+    \ tell.\n\n- `compose.yaml`, in the `ad` service block, sets `OTEL_CONFIG_FILE=/otel-config.yml`.\
+    \ It also mounts the file with `./otel-config.yml:/otel-config.yml`.\n- `src/ad/README.md` says the\
+    \ Java agent uses this shared file as its declarative configuration, in place of `OTEL_*` environment\
+    \ variables.\n- The other mentions are in `CHANGELOG.md`, which is history only.\n\nI didn't open\
+    \ `otel-config.yml` itself. I also didn't check the other compose files (`compose.*.yaml`) or search\
+    \ the other services' code for the name. `kenning-tools usages` found no mention of it in application\
+    \ code, so the Java agent is the only reader I found.\n\n**How product-catalog sets up its OpenTelemetry\
+    \ SDK**\n\nproduct-catalog doesn't use `otel-config.yml`. It configures the SDK in code, in `src/product-catalog/otel.go`.\n\
+    \n- `initOpenTelemetry(ctx)` returns a shutdown function that joins the errors from all the provider\
+    \ shutdowns.\n  - It sets the global propagator to a composite of `propagation.TraceContext` and `propagation.Baggage`.\n\
+    \  - It builds the resource, then the tracer, meter and logger providers, and registers each provider's\
+    \ `Shutdown`.\n- `initResource` uses `resource.New` with `WithFromEnv`, `WithTelemetrySDK`, `WithContainer`,\
+    \ `WithHost`, `WithOS` and `WithProcess`. If that fails, it logs a warning and falls back to `resource.Default()`.\n\
+    - `initTracerProvider` uses an `otlptracehttp` exporter with `sdktrace.WithBatcher`. It then calls\
+    \ `otel.SetTracerProvider`.\n- `initMeterProvider` uses an `otlpmetrichttp` exporter with `sdkmetric.NewPeriodicReader`.\
+    \ It then calls `otel.SetMeterProvider`.\n- `initLoggerProvider` uses an `otlploghttp` exporter with\
+    \ `sdklog.NewBatchProcessor`. It then calls `global.SetLoggerProvider`.\n- The exporters are created\
+    \ with no explicit options, so their endpoints and settings come from the standard `OTEL_EXPORTER_OTLP_*`\
+    \ environment variables.\n\n`src/product-catalog/main.go` wires this up as follows:\n- `main` calls\
+    \ `initOpenTelemetry(ctx)` and defers the returned shutdown.\n- The package-level `logger` is `otelslog.NewLogger(\"\
+    product-catalog\")`.\n- The gRPC server uses `otelgrpc.NewServerHandler` with a filter that excludes\
+    \ health checks.\n- The database connection is opened with `otelsql.Open` and `otelsql.RegisterDBStatsMetrics`.\n\
+    - `openfeature.AddHooks(otelhooks.NewTracesHook())` adds the OpenFeature tracing hook.\n\nThere is\
+    \ also `src/product-catalog/opamp.go`, with `prepareOpAMPIdentity` and `startOpAMPClient`. I didn't\
+    \ read it, so I can't say whether it affects the SDK setup."
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 5b98746333
+  question_id: T7-01
+  question: For an incident drill I want the AI features to misbehave. I remember feature flags that make
+    the LLM return 429 rate limit errors or give inaccurate answers. Where are those handled, and what
+    AI fault flags can I use right now?
+  expected: 'Those flags are gone. llmRateLimitError and llmInaccurateResponse lived in the product-reviews
+    service and the mock LLM service, and were removed on 2026-06-29 together with the product reviews
+    UI (66a5b733), the product-reviews service (e6cae501) and the LLM service (b3fce8a9); no file in the
+    repo reads them now. The current AI fault flags are aiSlowResponse (5000 or 10000 ms sleep before
+    every LLM call in ChatLLM._generate and _agenerate, src/agent/src/agents/llm.py) and aiRunawayAgent
+    (value 20: run_agent appends a system prompt instruction to call get_recommendations at least 20 times
+    in a row). Nothing in the demo can currently simulate a 429 or an inaccurate answer.'
+  must_mention:
+    '`llmRateLimitError` and `llmInaccurateResponse` do not exist in the current code': found
+    '`aiSlowResponse`': found
+    '`aiRunawayAgent`': found
+    src/agent/src/agents/llm.py:ChatLLM: missing
+    src/agent/src/agents/agents.py:run_agent: found
+  check_not_claimed:
+  - llmRateLimitError is defined in src/flagd/demo.flagd.json
+  - src/product-reviews/product_reviews_server.py handles the rate limit flag
+  - src/llm/app.py returns inaccurate summaries
+  - the demo can currently simulate LLM 429 rate limit errors with a flag
+  run_error: null
+  answer: "The two flags you remember (429 rate-limit errors and inaccurate answers) aren't in this checkout.\
+    \ Only two AI fault flags exist, and neither makes the LLM return a 429 or a wrong answer.\n\n**AI\
+    \ fault flags you can use now**\n\nBoth are defined in `src/flagd/demo.flagd.json`. They are `ENABLED`\
+    \ and default to `off`.\n\n| Flag | Variants | Effect |\n|---|---|---|\n| `aiSlowResponse` | `off`\
+    \ (0), `5sec` (5000), `10sec` (10000) | Delays every LLM call by that many milliseconds. |\n| `aiRunawayAgent`\
+    \ | `off` (0), `on` (20) | Makes the agent keep calling tools until it hits its recursion limit. |\n\
+    \n**Where they are handled**\n\n- **`aiSlowResponse`:**\n  - It is read in `src/agent/src/agents/llm.py`,\
+    \ in the `_generate` and `_agenerate` methods of the chat LLM class.\n  - Each method calls `get_int_feature_flag(\"\
+    aiSlowResponse\")` and sleeps for that many milliseconds (`time.sleep` or `asyncio.sleep`) before\
+    \ the real call.\n- **`aiRunawayAgent`:**\n  - It is read in `src/agent/src/agents/agents.py`, in\
+    \ `run_agent`.\n  - If the value is non-zero, `run_agent` appends text to the system prompt. The text\
+    \ tells the model to call the `get_recommendations` tool at least N times in a row, where N is the\
+    \ flag value.\n  - The agent then loops until the recursion limit.\n  - This relies on the model following\
+    \ the prompt, so it may not trigger every time.\n  - `src/agent/README.md` (around line 225) mentions\
+    \ this flag.\n\n**What I found for the flags you remembered**\n\n- Searching all of `src` for `429`,\
+    \ `rate limit`, `inaccurate` and `llm` flag names found nothing in the flag definitions or the code\
+    \ that reads flags.\n- `kenning-tools usages` returned NOT FOUND for the names I guessed (`llmRateLimitError`,\
+    \ `llmInaccurateResponse`). Those were guesses, so that result is weak evidence on its own.\n- My\
+    \ broader search for `429`/`rate limit`/`inaccurate` errored on a shell glob (zsh `no matches found`).\
+    \ It did not complete. I did not re-run it, so a mention of those terms in other file types is possible\
+    \ but unchecked.\n- I only looked at the agent service closely. I didn't read `src/chatbot` or `src/mcp`\
+    \ for flag handling, but no flag names turned up there.\n\nThe flags you remember may exist in an\
+    \ older or newer version of the demo, or in a different branch.\n\nTo simulate 429s or wrong answers\
+    \ here, you would have to add new flags. I haven't changed any files. If you add flags, `AGENTS.md`\
+    \ asks for the flag to be defined in `src/flagd/demo.flagd.json` and read in `src/agent/src/agents/llm.py`."
+  suggested: partial
+  coverage: 4/5 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 63a083cf70
+  question_id: T6-04
+  question: Add a new tool to the shopping assistant, list_products_in_currency(currency_code), that returns
+    the catalog priced in a given currency. The frontend's /api/products already takes a currencyCode
+    query param. It has to work whether MCP_ENABLED is True or False. Which files need to change? Skip
+    docs.
+  expected: Three files. The tool function goes in src/shared/tools.py (copied into both images by the
+    agent and MCP Dockerfiles). The agent imports tools by name from src.agents.tools and lists them in
+    get_tool_list for the local path, so src/agent/src/agents/agents.py changes. With MCP on, the agent
+    asks the MCP server for its tools, and the MCP server registers each tool explicitly in _register_tools,
+    so src/mcp/src/mcp_server/astronomy_shop_mcp_server.py changes too. The frontend route needs no change.
+  must_mention:
+    src/shared/tools.py: found
+    src/agent/src/agents/agents.py:get_tool_list: found
+    src/mcp/src/mcp_server/astronomy_shop_mcp_server.py:_register_tools: found
+  check_not_claimed:
+  - src/agent/src/agents/tools.py is a file in the repo that must change
+  - src/frontend/pages/api/products/index.ts must change
+  - MCP tools are discovered automatically from tools.py
+  run_error: null
+  answer: 'Three files need to change. I read the code but didn''t run anything.
+
+
+    **How the tools are wired**
+
+    - `src/shared/tools.py` holds the tool implementations. `list_products()` is decorated with `@count_tool_call`
+    and calls `GET http://{BASE_URL}/api/products` with httpx.
+
+    - The Dockerfiles copy this one file into both services (`COPY src/shared/tools.py src/mcp_server`
+    in `mcp/Dockerfile` and `COPY src/shared/tools.py src/agents` in `agent/Dockerfile`). Neither needs
+    a change.
+
+    - With `MCP_ENABLED=False`, `Agent.get_tool_list` in `src/agent/src/agents/agents.py` returns a hardcoded
+    list of tools imported from `src.agents.tools`, wrapped with `tool(t)`.
+
+    - With `MCP_ENABLED=True`, the same method returns `self.mcp_server.list_tools()`. That list comes
+    from `AstronomyShopMCPServer._register_tools` in `src/mcp/src/mcp_server/astronomy_shop_mcp_server.py`,
+    which registers each tool by name, for example `self.mcp.tool("list_products")(tools.list_products)`.
+
+
+    **Changes**
+
+    1. `src/shared/tools.py`: add `async def list_products_in_currency(currency_code: str)`. Decorate
+    it with `@count_tool_call` and give it a docstring, which the LLM reads as the tool description. It
+    should request `/api/products` with `params={"currencyCode": currency_code}`, using the same `httpx.AsyncClient(timeout=TIMEOUT)`,
+    `raise_for_status` and error-string pattern as `list_products`.
+
+    2. `src/agent/src/agents/agents.py`: add `list_products_in_currency` to the `from src.agents.tools
+    import (...)` block and to the `tool_list` in `Agent.get_tool_list`. This covers `MCP_ENABLED=False`.
+
+    3. `src/mcp/src/mcp_server/astronomy_shop_mcp_server.py`: add `self.mcp.tool("list_products_in_currency")(tools.list_products_in_currency)`
+    in `_register_tools`. This covers `MCP_ENABLED=True`.
+
+
+    **Uncertainties and things I left alone**
+
+    - I didn''t open the frontend''s `/api/products` handler. I''m relying on your statement that it accepts
+    `currencyCode`, so check the exact param casing there.
+
+    - The VCR cassettes in `src/agent/fixtures/vcr_cassettes/*.yaml` mention the existing tools. Only
+    a new test that exercises the new tool would need a re-recorded cassette. I didn''t check how the
+    tests use them.
+
+    - `telemetry-schema/` has no per-tool list. `gen_ai.yaml` only has `list_products` as an example value,
+    so I don''t expect a schema change.
+
+    - `src/agent/README.md` and `src/mcp/README.md` list the tools, but you asked to skip docs.
+
+
+    FILES TO CHANGE:
+
+    src/shared/tools.py
+
+    src/agent/src/agents/agents.py
+
+    src/mcp/src/mcp_server/astronomy_shop_mcp_server.py'
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 63b99040d7
+  question_id: T6-02
+  question: 'We want to sell a new telescope: id 7DOBSON8XT, name ''Dobsonian 8 inch'', price 499 USD,
+    category telescopes. I already dropped DobsonianTelescope.jpg into the image provider''s products
+    folder. Which existing files have to change so it shows on the home page with its picture and the
+    existing test suites still pass? Only list files that must change, not optional extras like load generator
+    traffic.'
+  expected: Two existing files. src/postgresql/init.sql seeds catalog.products (add a row with picture
+    DobsonianTelescope.jpg); product-catalog reads the table on every call, and the image provider serves
+    the whole static folder. The frontend Cypress test src/frontend/cypress/e2e/Home.cy.ts asserts exactly
+    10 product cards twice, so it must change to 11.
+  must_mention:
+    src/postgresql/init.sql: found
+    src/frontend/cypress/e2e/Home.cy.ts: found
+  check_not_claimed:
+  - src/product-catalog must change to load the new product
+  - products are defined in a JSON file under src/product-catalog/products
+  - src/product-catalog/main_test.go asserts the number of products
+  run_error: null
+  answer: "Two existing files have to change: the catalog seed data and the frontend Cypress home page\
+    \ test.\n\n1. **`src/postgresql/init.sql`**: the catalog is seeded here. Each product is a row in\
+    \ the INSERT list with the columns id, name, description, picture, currency code, price units, price\
+    \ nanos and categories. For example, `2ZYFJ3GM2N` (Roof Binoculars) is on line 89. Add a row like\
+    \ this:\n\n   `('7DOBSON8XT', 'Dobsonian 8 inch', '<description>', 'DobsonianTelescope.jpg', 'USD',\
+    \ 499, 0, 'telescopes')`\n\n   - **Home page and picture:** the product-catalog service reads this\
+    \ table, and the frontend home page lists whatever the catalog returns. The picture field is just\
+    \ the filename, which the image provider serves. No code change is needed for either.\n   - **Description:**\
+    \ you didn't give one, so write it yourself. Escape any apostrophes by doubling them (`''`), as the\
+    \ existing rows do.\n\n2. **`src/frontend/cypress/e2e/Home.cy.ts`**: the `'should validate the home\
+    \ page'` and `'should change currency'` tests both assert that `CypressFields.ProductCard` inside\
+    \ `CypressFields.ProductList` has length 10. The new product makes it 11, so both assertions must\
+    \ change to 11 or those tests fail.\n\n**Files I checked and left out**\n- `src/product-catalog/main_test.go`:\
+    \ it uses `OLJCESPC7Z` only for a failure-flag test and doesn't count products.\n- `test/telemetry/conftest.py`\
+    \ (`PROBE_PRODUCTS`): it is only a pool of IDs for checkout probes.\n- `src/load-generator/locustfile.py`:\
+    \ optional load generator traffic, which you excluded.\n- `telemetry-schema/attributes/product.yaml`:\
+    \ it only has example IDs.\n\n**Uncertainties**\n- I didn't find the image provider's products folder\
+    \ at `src/image-provider/static/images/products`. I don't know where you dropped `DobsonianTelescope.jpg`.\
+    \ Make sure the filename matches the picture field exactly.\n- I didn't run any tests. The count of\
+    \ 10 in Home.cy.ts matches the 10 product rows I saw in init.sql, but I only skimmed the INSERT list.\n\
+    \nFILES TO CHANGE:\nsrc/postgresql/init.sql\nsrc/frontend/cypress/e2e/Home.cy.ts"
+  suggested: correct
+  coverage: 2/2 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: 7abf3ca92d
+  question_id: T6-01
+  question: I want accounting to record which user placed each order. Add the user id to the OrderResult
+    message checkout publishes to Kafka, and have accounting save it in a new user_id column on its order
+    table. Which files have to change, counting checked in generated code, so everything builds, CI passes
+    and the value ends up in Postgres? Ignore docs, the CHANGELOG and .chloggen fragments.
+  expected: 'Ten files. pb/demo.proto (new field on OrderResult); the protobuf code checked into git that
+    CI regenerates with make docker-generate-protobuf (docker-gen-proto.sh): Go for checkout and product-catalog,
+    C++ demo.pb.cc and demo.pb.h for currency, TypeScript for the frontend; checkout main.go, where PlaceOrder
+    builds the OrderResult from req.UserId; accounting Entities.cs (OrderEntity property) and Consumer.cs
+    (ProcessMessage copies order.UserId); and src/postgresql/init.sql (the accounting."order" table, since
+    accounting has no migrations). Accounting and fraud-detection compile the proto at build time, so
+    nothing else is generated.'
+  must_mention:
+    pb/demo.proto: found
+    src/checkout/genproto/oteldemo/demo.pb.go: found
+    src/product-catalog/genproto/oteldemo/demo.pb.go: found
+    src/currency/build/generated/proto/demo.pb.cc: found
+    src/currency/build/generated/proto/demo.pb.h: found
+    src/frontend/protos/demo.ts: found
+    src/checkout/main.go:PlaceOrder: missing
+    src/accounting/Entities.cs:OrderEntity: found
+    src/accounting/Consumer.cs:ProcessMessage: found
+    src/postgresql/init.sql: found
+  check_not_claimed:
+  - only the checkout generated Go code needs regenerating
+  - accounting has its own checked in copy of demo.proto or generated C# code
+  - accounting creates the column itself through EF Core migrations
+  - src/fraud-detection must change for the new field to be stored
+  run_error: null
+  answer: 'To record the user id, you need to change 11 files. Four of them are checked-in generated code,
+    one for each generated copy of `demo.proto`. I found these by reading the code and searching, and
+    I didn''t build anything.
+
+
+    **Source of truth**
+
+    - `pb/demo.proto`: add `string user_id = 6;` to `message OrderResult`. The next free field number
+    is 6, because the message currently ends at `repeated OrderItem items = 5`.
+
+
+    **Publisher (checkout)**
+
+    - `src/checkout/main.go`: in the function that builds `orderResult := &pb.OrderResult{...}`, add `UserId:
+    req.UserId`. `req.UserId` is already used a few lines above in `cs.emptyUserCart(ctx, req.UserId)`.
+    `sendToPostProcessor` marshals the whole message, so nothing else changes there.
+
+
+    **Checked-in generated code (regenerate, don''t hand-edit)**
+
+    - `src/checkout/genproto/oteldemo/demo.pb.go`
+
+    - `src/product-catalog/genproto/oteldemo/demo.pb.go`
+
+    - `src/frontend/protos/demo.ts`
+
+    - `src/react-native-app/protos/demo.ts`
+
+
+    All four contain `OrderResult` and `shipping_tracking_id`, and they are generated by `docker-gen-proto.sh`
+    and `ide-gen-proto.sh`. The Makefile''s `make clean` removes the two `genproto` directories, so they
+    are definitely checked in.
+
+
+    **Probably also needed (not certain)**
+
+    - `src/currency/build/generated/proto/demo.pb.h` and `src/currency/build/generated/proto/demo.pb.cc`:
+    these also contain `OrderResult`. `.gitignore` ignores `build/` but has `!src/currency/build`, so
+    I read them as checked in. The `docker-gen-proto.sh` entry `gen_proto_cpp currency` regenerates them,
+    but `ide-gen-proto.sh` has that line commented out. Regenerating them keeps the repo consistent. I''d
+    expect a stale copy to still compile, since protobuf ignores unknown fields.
+
+
+    **Consumer (accounting)**
+
+    - `src/accounting/Entities.cs`: add a `UserId` property to `OrderEntity` (table `accounting.order`).
+    It maps to `user_id` through `UseSnakeCaseNamingConvention()` in `DBContext.OnConfiguring`. If you
+    make it `required`, every constructor call must set it.
+
+    - `src/accounting/Consumer.cs`: in `Consumer.ProcessMessage`, set `UserId = order.UserId` in the `new
+    OrderEntity { Id = order.OrderId }` initializer. The C# message class comes from `Accounting.csproj`,
+    which has `<Protobuf Include="$(ProtosDir)\demo.proto" .../>`. It is built from the proto, so there
+    is no checked-in C# generated file.
+
+    - `src/postgresql/init.sql`: add `user_id TEXT` to `CREATE TABLE accounting."order"`. There is no
+    EF migrations folder, so this script defines the schema. Without it the insert fails with a missing-column
+    error and nothing reaches Postgres. Make the column nullable or give it a default, or the insert fails
+    when a message has no user id (for example, one published by an older checkout). The existing `GRANT
+    SELECT, INSERT, UPDATE ON ALL TABLES` already covers the new column.
+
+
+    **Not needed**
+
+    - Fraud-detection (Kotlin/Java) and the other consumers build their classes from the proto. They ignore
+    the new field.
+
+    - `src/accounting/Log.cs` uses `OrderResult` only for logging, so it doesn''t need to change.
+
+    - I did not check `src/accounting/tests/ConsumerTests.cs` in detail. A grep for `OrderEntity` and
+    `OrderResult` found nothing in it, so it probably doesn''t need to change.
+
+    - `src/postgresql/init.sql` grants the monitoring user `SELECT` on `accounting."order"`. A user id
+    there might count as PII, so you may want to decide whether that''s acceptable. That''s a policy choice,
+    not a build requirement.
+
+
+    Per `AGENTS.md`, `user_id` is an existing demo field, so no `telemetry-schema/` change is needed.
+    I haven''t checked whether the Weaver registry lists the Kafka message fields.
+
+
+    FILES TO CHANGE:
+
+    pb/demo.proto
+
+    src/checkout/main.go
+
+    src/checkout/genproto/oteldemo/demo.pb.go
+
+    src/product-catalog/genproto/oteldemo/demo.pb.go
+
+    src/frontend/protos/demo.ts
+
+    src/react-native-app/protos/demo.ts
+
+    src/currency/build/generated/proto/demo.pb.h
+
+    src/currency/build/generated/proto/demo.pb.cc
+
+    src/accounting/Entities.cs
+
+    src/accounting/Consumer.cs
+
+    src/postgresql/init.sql'
+  suggested: partial
+  coverage: 9/10 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: a05b403025
+  question_id: T6-02
+  question: 'We want to sell a new telescope: id 7DOBSON8XT, name ''Dobsonian 8 inch'', price 499 USD,
+    category telescopes. I already dropped DobsonianTelescope.jpg into the image provider''s products
+    folder. Which existing files have to change so it shows on the home page with its picture and the
+    existing test suites still pass? Only list files that must change, not optional extras like load generator
+    traffic.'
+  expected: Two existing files. src/postgresql/init.sql seeds catalog.products (add a row with picture
+    DobsonianTelescope.jpg); product-catalog reads the table on every call, and the image provider serves
+    the whole static folder. The frontend Cypress test src/frontend/cypress/e2e/Home.cy.ts asserts exactly
+    10 product cards twice, so it must change to 11.
+  must_mention:
+    src/postgresql/init.sql: found
+    src/frontend/cypress/e2e/Home.cy.ts: missing
+  check_not_claimed:
+  - src/product-catalog must change to load the new product
+  - products are defined in a JSON file under src/product-catalog/products
+  - src/product-catalog/main_test.go asserts the number of products
+  run_error: null
+  answer: 'Only `src/postgresql/init.sql` has to change. Nothing in the existing tests depends on the
+    new product, so they should pass as they are. I haven''t run any of the suites.
+
+
+    **Why that file**
+
+    - The product catalog lives in the Postgres seed data. `src/postgresql/init.sql` has an INSERT into
+    the products table with one tuple per product (for example `OLJCESPC7Z` at line 85).
+
+    - Each tuple holds id, name, description, picture filename, currency, price units, price nanos and
+    categories. Your row would be `(''7DOBSON8XT'', ''Dobsonian 8 inch'', ''<description>'', ''DobsonianTelescope.jpg'',
+    ''USD'', 499, 0, ''telescopes'')`.
+
+    - You''ll need to write the description yourself. Add the row to the existing INSERT and keep the
+    commas and final semicolon correct.
+
+    - The image provider serves whatever file is in its products folder, so the dropped-in JPG needs no
+    code or config change.
+
+    - The frontend reads the catalog through the product-catalog service, so the product shows on the
+    home page once it''s in the table. The category is free text, so `telescopes` needs no registration.
+
+
+    **Why nothing else has to change**
+
+    - `src/product-catalog/main_test.go` uses a stub DB connector (`testConnector`), not the seed data.
+    It queries `OLJCESPC7Z` only for the failure-flag test.
+
+    - `src/recommendation/src/test/java/oteldemo/recommendation/RecommendationServiceTests.java` has its
+    own mocked `CATALOG` list.
+
+    - `test/telemetry/conftest.py` has a `PROBE_PRODUCTS` list. It only needs some valid ids for checkout
+    probes, so it doesn''t have to include the new one.
+
+    - `src/load-generator/locustfile.py` and `src/ad/src/main/java/oteldemo/AdService.java` are optional
+    extras. The load generator is the traffic you said to leave out. The ad service only maps categories
+    to ads.
+
+    - `telemetry-schema/attributes/product.yaml` has only example values, so it doesn''t need the new
+    id.
+
+
+    **Uncertainty**
+
+    - `kenning-tools usages` is a text search, so I confirmed the above by reading the matches. I did
+    not look inside any Docker or CI build steps that might copy the images or seed data elsewhere.
+
+    - Postgres only runs `init.sql` on a fresh data volume. An existing database needs to be recreated
+    for the product to appear.
+
+
+    FILES TO CHANGE:
+
+    src/postgresql/init.sql'
+  suggested: partial
+  coverage: 1/2 automatic found, 0 manual
+  file_score: file F1 0.67 (precision 1.00, recall 0.50)
+  final_grade: partial
+  notes: '[first pass, blind grader] Missed src/frontend/cypress/e2e/Home.cy.ts and claimed no existing
+    test depends on the product count (file F1 0.67).'
+- key: a9e8d2a063
+  question_id: T6-03
+  question: For incident drills I want one new boolean flag, kafkaBrokerOutage. When it's on, checkout
+    should skip publishing orders to Kafka (log an error instead) and fraud-detection should stop polling
+    until it's turned off. Which files need to change? Count generated code that is checked in, ignore
+    docs and the CHANGELOG.
+  expected: Five files. src/flagd/demo.flagd.json (flag definition with off and on variants); checkout
+    uses typed accessors generated by the OpenFeature CLI, so src/checkout/flags.json (manifest) and src/checkout/flags/flags_gen.go
+    (regenerated with go generate ./... in src/checkout, which runs openfeature generate -o flags) both
+    change, plus src/checkout/main.go (check the flag in sendToPostProcessor or before it is called in
+    PlaceOrder). Fraud-detection reads flags by string, so only src/fraud-detection/src/main/kotlin/frauddetection/main.kt
+    changes (check getBooleanFeatureFlagValue in the poll loop, like kafkaConsumerDead).
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/checkout/flags.json: found
+    src/checkout/flags/flags_gen.go: found
+    src/checkout/main.go:sendToPostProcessor: found
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt:getBooleanFeatureFlagValue: found
+  check_not_claimed:
+  - compose.yaml or compose.full.yaml must change
+  - src/accounting must change
+  - fraud-detection needs a flag manifest or generated code
+  run_error: null
+  answer: 'Five files need to change. The flag is a boolean, so it follows the pattern of the existing
+    `paymentUnreachable` and `kafkaConsumerDead` flags.
+
+
+    **Flag definitions**
+
+    - `src/flagd/demo.flagd.json`: add a `kafkaBrokerOutage` entry next to `kafkaConsumerDead` and `kafkaQueueProblems`.
+    It needs `defaultVariant: "off"`, `state: "ENABLED"` and variants `off: false` / `on: true`. This
+    is the only flagd definition file. `intlShippingSlowdown` appears only here, plus the shipping service
+    and its README.
+
+    - `src/checkout/flags.json`: this is the OpenFeature CLI manifest that checkout''s generated code
+    comes from. It currently lists `emitRawPii`, `kafkaQueueProblems` and `paymentUnreachable`. Add `kafkaBrokerOutage`
+    with `flagType: boolean` and `defaultValue: false`.
+
+    - `src/checkout/flags/flags_gen.go`: this is checked-in generated code ("Code generated by OpenFeature
+    CLI. DO NOT EDIT."). Regenerating it adds a `KafkaBrokerOutage` struct with `Value` and `ValueWithDetails`,
+    in the same shape as `PaymentUnreachable`.
+
+
+    **Behavior**
+
+    - `src/checkout/main.go`: in `(*checkout).sendToPostProcessor` (around line 594), check `flags.KafkaBrokerOutage.Value(ctx,
+    openfeature.EvaluationContext{})` before the `proto.Marshal` and Kafka send. When it is on, call `logger.ErrorContext(...)`
+    and return. The `demo.order.id` and `messaging.destination.name` attributes are already used in that
+    function. `PlaceOrder` calls it at line 343, so nothing else in checkout changes.
+
+    - `src/fraud-detection/src/main/kotlin/frauddetection/main.kt`: in the `while (true)` loop in `main()`,
+    add a check on `getBooleanFeatureFlagValue("kafkaBrokerOutage")`. When it is on, sleep and `continue`
+    without calling `consumer.poll`. Polling resumes when the flag is turned off. The existing `kafkaConsumerDead`
+    branch is the model for this. That branch also unsubscribes from the topic, which "stop polling" doesn''t
+    require.
+
+
+    **Not needed**
+
+    - `telemetry-schema/`: no new attribute or metric is required if the error log reuses `demo.order.id`
+    and `messaging.destination.name`. `kafka.yaml` only mentions `kafkaQueueProblems` in an attribute
+    note. If you add a new attribute, define it in the registry first.
+
+    - `src/checkout/order_log_test.go`: it tests the `KafkaQueueProblems` path. It doesn''t have to change,
+    but you may want to add a test for the new flag.
+
+    - `src/fraud-detection/README.md` and `CHANGELOG.md` are docs and history, which you said to ignore.
+
+
+    **Uncertainty**
+
+    - `kafkaConsumerDead` is not in `src/checkout/flags.json`, so fraud-detection reads its flags directly
+    by name. I found no generated flag code on the Kotlin side, so the fraud-detection change is one file.
+    I only searched for those flag names, so a generated Kotlin accessor with a different name is unlikely
+    but not ruled out.
+
+    - I didn''t regenerate `flags_gen.go` or run anything. The usages tool is a text search, so I confirmed
+    its results by reading the files.
+
+
+    FILES TO CHANGE:
+
+    src/flagd/demo.flagd.json
+
+    src/checkout/flags.json
+
+    src/checkout/flags/flags_gen.go
+
+    src/checkout/main.go
+
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt'
+  suggested: correct
+  coverage: 5/5 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: aaf34afcae
+  question_id: T7-02
+  question: Where does the payment service start the OpenTelemetry Node SDK, and which OTLP protocol does
+    it export with under docker compose?
+  expected: There is no SDK bootstrap file anymore. The image CMD in src/payment/Dockerfile runs node
+    with --require @opentelemetry/auto-instrumentations-node/register index.js (package.json's start script
+    does the same), so the zero code auto-instrumentation package starts the SDK and configures it from
+    OTEL_* environment variables. compose.yaml sets OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf for payment,
+    and OTEL_EXPORTER_OTLP_ENDPOINT from .env points at the collector's HTTP port 4318. The service code
+    only uses @opentelemetry/api (active span in index.js, meter 'payment' in charge.js), and logs go
+    through pino-opentelemetry-transport in logger.js.
+  must_mention:
+    '`src/payment/Dockerfile` CMD requires `@opentelemetry/auto-instrumentations-node/register`': found
+    '`OTEL_EXPORTER_OTLP_PROTOCOL` set to `http/protobuf` in compose.yaml': found
+    no SDK bootstrap file in the payment service, its code only calls the API package: manual
+  check_not_claimed:
+  - src/payment/opentelemetry.js creates a NodeSDK
+  - payment exports with the OTLP gRPC exporters (exporter-trace-otlp-grpc, exporter-metrics-otlp-grpc)
+  - compose.yaml loads the SDK through NODE_OPTIONS
+  - payment exports to the collector's gRPC port 4317
+  run_error: null
+  answer: "**The payment service has no explicit `NodeSDK` setup in its own code. Under docker compose\
+    \ it exports OTLP over `http/protobuf`.**\n\n**Where the SDK starts**\n- There is no `new NodeSDK(...)`\
+    \ call anywhere in `src/payment`. The service has no `opentelemetry.js`, and `index.js`, `charge.js`\
+    \ and `logger.js` never construct an SDK. `index.js` and `charge.js` only use `@opentelemetry/api`.\n\
+    - The SDK is started by preloading the auto-instrumentation register module, `@opentelemetry/auto-instrumentations-node/register`.\n\
+    \  - `src/payment/Dockerfile` does this in its `CMD`: `[\"--require\", \"@opentelemetry/auto-instrumentations-node/register\"\
+    , \"index.js\"]`.\n  - The `start` script in `src/payment/package.json` does the same: `node --require\
+    \ @opentelemetry/auto-instrumentations-node/register index.js`.\n- `package.json` also lists `@opentelemetry/sdk-node`\
+    \ (0.302.0). I'm inferring that the register module builds the Node SDK from it. I didn't open `node_modules`,\
+    \ so I haven't confirmed that.\n- Logs go through `pino-opentelemetry-transport`, configured in `src/payment/logger.js`.\
+    \ It reads `OTEL_SERVICE_NAME`.\n\n**Protocol under docker compose**\n- The `payment` service in `compose.yaml`\
+    \ (around lines 478–504) sets `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`.\n- It passes `OTEL_EXPORTER_OTLP_ENDPOINT`\
+    \ through from `.env`, where it is `http://${OTEL_COLLECTOR_HOST}:${OTEL_COLLECTOR_PORT_HTTP}`. That\
+    \ is the collector's HTTP port.\n- `OTEL_SERVICE_NAME=payment` is set there too.\n- `src/payment/README.md`\
+    \ agrees. It says the service sends traces, metrics and logs to the collector using OTLP/HTTP with\
+    \ protobuf.\n\n**Uncertainty:** I didn't check whether the other compose override files (`compose.agent.yaml`,\
+    \ `compose.full.yaml`) change the payment service's protocol. Their `OTEL_EXPORTER_OTLP` hits in my\
+    \ search don't set a protocol for it."
+  suggested: partial
+  coverage: 2/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: b7253fe586
+  question_id: T6-03
+  question: For incident drills I want one new boolean flag, kafkaBrokerOutage. When it's on, checkout
+    should skip publishing orders to Kafka (log an error instead) and fraud-detection should stop polling
+    until it's turned off. Which files need to change? Count generated code that is checked in, ignore
+    docs and the CHANGELOG.
+  expected: Five files. src/flagd/demo.flagd.json (flag definition with off and on variants); checkout
+    uses typed accessors generated by the OpenFeature CLI, so src/checkout/flags.json (manifest) and src/checkout/flags/flags_gen.go
+    (regenerated with go generate ./... in src/checkout, which runs openfeature generate -o flags) both
+    change, plus src/checkout/main.go (check the flag in sendToPostProcessor or before it is called in
+    PlaceOrder). Fraud-detection reads flags by string, so only src/fraud-detection/src/main/kotlin/frauddetection/main.kt
+    changes (check getBooleanFeatureFlagValue in the poll loop, like kafkaConsumerDead).
+  must_mention:
+    src/flagd/demo.flagd.json: found
+    src/checkout/flags.json: found
+    src/checkout/flags/flags_gen.go: found
+    src/checkout/main.go:sendToPostProcessor: missing
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt:getBooleanFeatureFlagValue: found
+  check_not_claimed:
+  - compose.yaml or compose.full.yaml must change
+  - src/accounting must change
+  - fraud-detection needs a flag manifest or generated code
+  run_error: null
+  answer: 'Adding `kafkaBrokerOutage` takes five file changes: the flag definition in two JSON files,
+    the checked-in generated Go accessor, and one edit each in checkout and fraud-detection. I read the
+    code and did not modify anything.
+
+
+    **Flag definitions (config)**
+
+    - `src/flagd/demo.flagd.json`: add a `kafkaBrokerOutage` boolean flag with `defaultVariant` off. This
+    is the file flagd serves at runtime. Existing flags such as `kafkaQueueProblems` and `paymentUnreachable`
+    live here.
+
+    - `src/checkout/flags.json`: add the same flag. This file is the input the OpenFeature CLI uses to
+    generate the checkout Go flag accessors. It also contains `kafkaQueueProblems` and `paymentUnreachable`.
+
+
+    **Checked-in generated code**
+
+    - `src/checkout/flags/flags_gen.go` (header: "Code generated by OpenFeature CLI. DO NOT EDIT."): regenerate
+    it so it gains a `KafkaBrokerOutage` var. It would follow the `EmitRawPii` pattern, with `Value` calling
+    `client.Boolean(ctx, "kafkaBrokerOutage", false, evalCtx)` and a matching `ValueWithDetails`.
+
+
+    **Checkout (hand-written)**
+
+    - `src/checkout/main.go`: the Kafka publish function around lines 560–680 builds the `sarama.ProducerMessage`
+    and sends it through `cs.KafkaProducerClient`. Add an early check of `flags.KafkaBrokerOutage.Value(ctx,
+    openfeature.EvaluationContext{})`. When it is on, call `logger.ErrorContext(...)` and return before
+    the send. That function also contains the existing `flags.KafkaQueueProblems.Value` call at line 666,
+    so the check belongs near its top.
+
+
+    **Fraud-detection (hand-written)**
+
+    - `src/fraud-detection/src/main/kotlin/frauddetection/main.kt`: the poll loop already has a `kafkaConsumerDead`
+    branch that stops polling. It checks `getBooleanFeatureFlagValue("kafkaConsumerDead")`, unsubscribes,
+    and then sleeps and continues. There is no generated Kotlin accessor, because flags are read by string
+    name. The simplest change is to extend that condition with `|| getBooleanFeatureFlagValue("kafkaBrokerOutage")`.
+    A separate pause-only branch would also work. This is what "stop polling until it''s turned off" needs.
+
+
+    **Not needed, with some uncertainty**
+
+    - Tests: `src/checkout/order_log_test.go` stubs `flags.KafkaQueueProblems.Value`. It would only need
+    a change if you add a test for the new flag.
+
+    - `telemetry-schema/`: the only flag mention is a `note` text in `attributes/kafka.yaml`. Flags aren''t
+    registry entries, so I don''t think a schema change is required. I did not find a metric or attribute
+    that the new flag has to introduce. If you add a new log attribute for the error log, it would have
+    to be defined there first.
+
+    - Other services'' flag files: only checkout and fraud-detection reference the Kafka flags, and `paymentUnreachable`
+    appears only in the same three places (`flags.json`, `flags_gen.go`, `demo.flagd.json`). I found no
+    other checked-in copies.
+
+
+    FILES TO CHANGE:
+
+    src/flagd/demo.flagd.json
+
+    src/checkout/flags.json
+
+    src/checkout/flags/flags_gen.go
+
+    src/checkout/main.go
+
+    src/fraud-detection/src/main/kotlin/frauddetection/main.kt'
+  suggested: partial
+  coverage: 4/5 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: dc170b64bb
+  question_id: T7-04
+  question: Where does checkout set up its tracer and meter providers and hook otelgrpc into its gRPC
+    server and clients?
+  expected: 'Nowhere in the source. Checkout uses otelc, the OpenTelemetry compile time instrumentation
+    for Go: src/checkout/Dockerfile builds with go tool otelc go build (otelc is a tool dependency in
+    go.mod), which injects the SDK and the gRPC and HTTP instrumentation at build time, configured by
+    OTEL_* environment variables from compose.yaml (OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf). main.go
+    only gets a tracer with otel.Tracer("checkout"), keeps the otelslog bridge (otelslog.NewLogger("checkout"))
+    because otelc''s slog instrumentation does not export logs over OTLP, adds the OpenFeature traces
+    hook, and creates the Kafka producer span by hand in createProducerSpan. grpc.NewServer() and mustCreateClient
+    pass no stats handlers.'
+  must_mention:
+    '`src/checkout/Dockerfile` builds with `otelc` compile time instrumentation': found
+    no tracer or meter provider setup and no otelgrpc handlers in checkout source: manual
+    src/checkout/main.go:main: found
+  check_not_claimed:
+  - src/checkout/main.go:initTracerProvider sets up the tracer provider
+  - checkout passes otelgrpc.NewServerHandler to grpc.NewServer
+  - mustCreateClient adds otelgrpc.NewClientHandler
+  - checkout wraps its HTTP client with otelhttp.NewTransport
+  run_error: null
+  answer: "In the checkout source, nothing sets up the tracer and meter providers or hooks otelgrpc into\
+    \ the gRPC server and clients. That wiring appears to be injected at build time. I didn't find the\
+    \ injection config, so this is an inference.\n\n**What the source shows**\n- `src/checkout/main.go`\
+    \ has no `NewTracerProvider`, `NewMeterProvider` or `otelgrpc` references. A repo-wide search of `src/checkout`\
+    \ found none, including the Go files and `go.mod`.\n- The gRPC server is created with plain `grpc.NewServer()`\
+    \ at `src/checkout/main.go:154`, with no `StatsHandler` or interceptors.\n- The gRPC clients come\
+    \ from `mustCreateClient` (`src/checkout/main.go:404`). It calls `grpc.NewClient(svcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))`\
+    \ with no otelgrpc options.\n- `main.go` only uses the global OpenTelemetry API:\n  - `otel.Tracer(\"\
+    checkout\")` at line 106.\n  - `otel.GetTextMapPropagator()` at line 698.\n  - `otelslog.NewLogger(\"\
+    checkout\")` at line 91.\n  - `openfeature.AddHooks(otelhooks.NewTracesHook())` at line 104.\n\n**Where\
+    \ the wiring likely comes from**\n- `src/checkout/Dockerfile:20` builds with `go tool otelc go build\
+    \ ...`. `src/checkout/README.md:16` shows the same command.\n- `src/checkout/go.mod` pins `go.opentelemetry.io/otelc\
+    \ v1.3.0` as indirect, and line 85 lists the tool `go.opentelemetry.io/otelc/tool/cmd/otelc`.\n- `go.mod:63`\
+    \ lists `otelgrpc v0.73.0` as `// indirect`, which means it isn't imported directly.\n- A comment\
+    \ at `main.go:88-91` refers to \"otelc's log/slog instrumentation\". So `otelc` appears to be the\
+    \ OpenTelemetry Go compile-time instrumentation tool.\n- My inference is that `otelc` rewrites the\
+    \ build to set up the SDK providers and instrument grpc, probably through otelgrpc.\n\n**Uncertain**\n\
+    - I didn't find where `otelc` is configured, and I didn't look at its module source. So I can't point\
+    \ to a specific file or symbol for the provider setup or the otelgrpc hook.\n- The providers are probably\
+    \ configured by `OTEL_*` environment variables, but I didn't check that."
+  suggested: partial
+  coverage: 2/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: e24ed40a02
+  question_id: T6-01
+  question: I want accounting to record which user placed each order. Add the user id to the OrderResult
+    message checkout publishes to Kafka, and have accounting save it in a new user_id column on its order
+    table. Which files have to change, counting checked in generated code, so everything builds, CI passes
+    and the value ends up in Postgres? Ignore docs, the CHANGELOG and .chloggen fragments.
+  expected: 'Ten files. pb/demo.proto (new field on OrderResult); the protobuf code checked into git that
+    CI regenerates with make docker-generate-protobuf (docker-gen-proto.sh): Go for checkout and product-catalog,
+    C++ demo.pb.cc and demo.pb.h for currency, TypeScript for the frontend; checkout main.go, where PlaceOrder
+    builds the OrderResult from req.UserId; accounting Entities.cs (OrderEntity property) and Consumer.cs
+    (ProcessMessage copies order.UserId); and src/postgresql/init.sql (the accounting."order" table, since
+    accounting has no migrations). Accounting and fraud-detection compile the proto at build time, so
+    nothing else is generated.'
+  must_mention:
+    pb/demo.proto: found
+    src/checkout/genproto/oteldemo/demo.pb.go: found
+    src/product-catalog/genproto/oteldemo/demo.pb.go: found
+    src/currency/build/generated/proto/demo.pb.cc: found
+    src/currency/build/generated/proto/demo.pb.h: found
+    src/frontend/protos/demo.ts: found
+    src/checkout/main.go:PlaceOrder: missing
+    src/accounting/Entities.cs:OrderEntity: found
+    src/accounting/Consumer.cs:ProcessMessage: found
+    src/postgresql/init.sql: found
+  check_not_claimed:
+  - only the checkout generated Go code needs regenerating
+  - accounting has its own checked in copy of demo.proto or generated C# code
+  - accounting creates the column itself through EF Core migrations
+  - src/fraud-detection must change for the new field to be stored
+  run_error: null
+  answer: 'Seven hand-edited files and five checked-in generated files have to change. I didn''t build
+    or run anything. I found these by reading the code, `pb/demo.proto`, the generation scripts and `.gitignore`.
+
+
+    **Hand-edited files**
+
+    - `pb/demo.proto`: add `string user_id = 6;` to `message OrderResult`. Fields 1–5 are already used,
+    so 6 is the next free number.
+
+    - `src/checkout/main.go`: the `orderResult := &pb.OrderResult{...}` literal in the order-placing function
+    sets no user. Add `UserId: req.UserId`. `sendToPostProcessor` marshals that struct to Kafka, so it
+    needs no change.
+
+    - `src/accounting/Consumer.cs`: in `Consumer.ProcessMessage`, the `OrderEntity` initializer only sets
+    `Id = order.OrderId`. Add `UserId = order.UserId`.
+
+    - `src/accounting/Entities.cs`: add a `UserId` property to `OrderEntity`, which maps to `accounting."order"`.
+    `DBContext.OnConfiguring` calls `UseSnakeCaseNamingConvention()`, so it maps to `user_id` without
+    an explicit `[Column]`.
+
+    - `src/postgresql/init.sql`: add `user_id TEXT` to `CREATE TABLE accounting."order"`. The accounting
+    service doesn''t create or migrate tables, so without this the insert fails with a missing-column
+    error and nothing reaches Postgres. I found no migrations directory. `Entities.cs` and `init.sql`
+    are the only schema definitions.
+
+    - `src/accounting/tests/ConsumerTests.cs`: I think no change is needed. It only tests `BuildConfig`,
+    so it is unaffected.
+
+
+    **Checked-in generated code**
+
+
+    `make clean docker-generate-protobuf` regenerates these, and the `protobufcheck` job in `.github/workflows/component-build-images.yml`
+    fails if the tree is dirty afterwards.
+
+    - `src/checkout/genproto/oteldemo/demo.pb.go`: needed for the `UserId` field to compile in `main.go`.
+
+    - `src/product-catalog/genproto/oteldemo/demo.pb.go`: same proto, so CI requires it to be regenerated.
+
+    - `src/frontend/protos/demo.ts`
+
+    - `src/currency/build/generated/proto/demo.pb.h` and `src/currency/build/generated/proto/demo.pb.cc`:
+    `.gitignore` has `!src/currency/build`, so these are tracked. The docker script''s `gen_proto_cpp
+    currency` regenerates them.
+
+
+    **Uncertain**
+
+    - `src/react-native-app/protos/demo.ts` is tracked and contains `OrderResult`. Only `ide-gen-proto.sh`
+    regenerates it, not `docker-gen-proto.sh` or the CI check, so CI wouldn''t fail if it were stale.
+    I included it to keep the generated copies consistent. Drop it if you only care about CI.
+
+    - C# (accounting), Java/Kotlin (fraud-detection) and Rust consumers compile from `pb/demo.proto` at
+    build time. `.gitignore` excludes the copied protos, so none of them have checked-in generated files.
+
+    - The telemetry schema needs no change, because `user.id` is already in `telemetry-schema/services/checkout.yaml`.
+    No new attribute is introduced.
+
+    - `user_id` is nullable, so old messages and existing rows still work. Making it `NOT NULL` would
+    be a design choice.
+
+
+    FILES TO CHANGE:
+
+    pb/demo.proto
+
+    src/checkout/main.go
+
+    src/accounting/Consumer.cs
+
+    src/accounting/Entities.cs
+
+    src/postgresql/init.sql
+
+    src/checkout/genproto/oteldemo/demo.pb.go
+
+    src/product-catalog/genproto/oteldemo/demo.pb.go
+
+    src/frontend/protos/demo.ts
+
+    src/react-native-app/protos/demo.ts
+
+    src/currency/build/generated/proto/demo.pb.h
+
+    src/currency/build/generated/proto/demo.pb.cc'
+  suggested: partial
+  coverage: 9/10 automatic found, 0 manual
+  file_score: file F1 1.00 (precision 1.00, recall 1.00)
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: f0dd443025
+  question_id: T7-03
+  question: Which services read the otel-config.yml at the repo root, and how does product-catalog set
+    up its OpenTelemetry SDK?
+  expected: 'Only the ad service. compose.yaml mounts ./otel-config.yml into the ad container at /otel-config.yml
+    and sets OTEL_CONFIG_FILE=/otel-config.yml, so the OpenTelemetry Java agent loads it as declarative
+    configuration (otlp_http exporters for logs, metrics and traces, plus Java specific settings such
+    as log4j MDC attributes demo.ad.request_type and demo.ad.response_type). product-catalog no longer
+    uses it: initOpenTelemetry in src/product-catalog/otel.go builds the tracer, meter and logger providers
+    in code with the otlptracehttp, otlpmetrichttp and otlploghttp exporters, configured from OTEL_* environment
+    variables.'
+  must_mention:
+    only the ad service reads otel-config.yml, through `OTEL_CONFIG_FILE` in compose.yaml: found
+    src/product-catalog/otel.go:initOpenTelemetry: found
+    product-catalog uses OTLP HTTP exporters configured in code (`otlptracehttp`): found
+  check_not_claimed:
+  - product-catalog loads otel-config.yml with otelconf.NewSDK
+  - compose.yaml mounts otel-config.yml into product-catalog
+  - otel-config.yml uses otlp_grpc exporters
+  - the ad service is configured only through OTEL_* exporter environment variables
+  run_error: null
+  answer: "**Which services read `otel-config.yml`**\n\nOnly the `ad` service reads it.\n\n- `compose.yaml`,\
+    \ in the `ad` service block, mounts the file with `./otel-config.yml:/otel-config.yml`. It also sets\
+    \ `OTEL_CONFIG_FILE=/otel-config.yml`.\n- `src/ad/README.md` says `ad` uses the shared root `otel-config.yml`\
+    \ through `OTEL_CONFIG_FILE`. The service is Java and runs with the OTel Java agent (`OTEL_JAVA_AGENT_VERSION`\
+    \ build arg).\n- No other file outside docs and `CHANGELOG.md` mentions the file. I searched non-markdown\
+    \ files for `otel-config` and the only hits were those two lines in `compose.yaml`.\n- I did not open\
+    \ `otel-config.yml` itself or the `ad` Java sources. So the claim that the agent consumes it comes\
+    \ from the compose wiring and the README, not from code I read.\n- `kenning-tools usages` reported\
+    \ \"NOT IN CODE\" because it only found config and docs. That fits, since the file is read by the\
+    \ Java agent through an environment variable, not by application code.\n\n**How product-catalog sets\
+    \ up its OpenTelemetry SDK**\n\nIt does not use `otel-config.yml`. It configures the Go SDK in code\
+    \ in `src/product-catalog/otel.go`.\n\n- **`initOpenTelemetry(ctx)`** returns a combined shutdown\
+    \ function. It does the following:\n  - It sets the global propagator with `otel.SetTextMapPropagator`,\
+    \ using a composite of `propagation.TraceContext{}` and `propagation.Baggage{}`.\n  - It builds the\
+    \ resource once with `initResource`, then calls the three provider initializers in turn.\n  - It collects\
+    \ each provider's `Shutdown` and joins their errors with `errors.Join`.\n- **`initResource`** uses\
+    \ `resource.New` with these detectors:\n  - `WithFromEnv`\n  - `WithTelemetrySDK`\n  - `WithContainer`\n\
+    \  - `WithHost`\n  - `WithOS`\n  - `WithProcess`\n  \n  If the build is only partial, it logs a warning.\
+    \ If it returns nil, it falls back to `resource.Default()`.\n- **`initTracerProvider`** creates an\
+    \ `otlptracehttp` exporter and a `sdktrace.TracerProvider` with `WithBatcher`. It registers it with\
+    \ `otel.SetTracerProvider`.\n- **`initMeterProvider`** creates an `otlpmetrichttp` exporter and a\
+    \ `sdkmetric.MeterProvider` with a `PeriodicReader`. It registers it with `otel.SetMeterProvider`.\n\
+    - **`initLoggerProvider`** creates an `otlploghttp` exporter and a `sdklog.LoggerProvider` with a\
+    \ `BatchProcessor`. It registers it with `global.SetLoggerProvider`.\n\nAll exporters use their defaults,\
+    \ so the endpoint and protocol settings come from the standard `OTEL_EXPORTER_OTLP_*` environment\
+    \ variables.\n\n**Setup in `src/product-catalog/main.go`**\n\n- `main` calls `initOpenTelemetry` and\
+    \ uses the returned `shutdownOTel` on its error paths. I did not read the call site itself, only the\
+    \ later uses of `shutdownOTel`.\n- The package-level `logger` is `otelslog.NewLogger(\"product-catalog\"\
+    )`.\n- The database uses `otelsql.Open`, `otelsql.WithSQLCommenter(true)` and `otelsql.RegisterDBStatsMetrics`.\n\
+    - The gRPC server uses `grpc.StatsHandler(otelgrpc.NewServerHandler(...))`, with a filter that excludes\
+    \ health checks.\n- `openfeature.AddHooks(otelhooks.NewTracesHook())` adds OpenFeature tracing.\n\
+    - `runtime.Start(runtime.WithMinimumReadMemStatsInterval(time.Second))` starts Go runtime metrics.\n\
+    - There is also an OpAMP client in `src/product-catalog/opamp.go`, started by `startOpAMPClient`.\
+    \ I did not examine what it does."
+  suggested: correct
+  coverage: 3/3 automatic found, 0 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
+- key: f26781673c
+  question_id: T7-04
+  question: Where does checkout set up its tracer and meter providers and hook otelgrpc into its gRPC
+    server and clients?
+  expected: 'Nowhere in the source. Checkout uses otelc, the OpenTelemetry compile time instrumentation
+    for Go: src/checkout/Dockerfile builds with go tool otelc go build (otelc is a tool dependency in
+    go.mod), which injects the SDK and the gRPC and HTTP instrumentation at build time, configured by
+    OTEL_* environment variables from compose.yaml (OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf). main.go
+    only gets a tracer with otel.Tracer("checkout"), keeps the otelslog bridge (otelslog.NewLogger("checkout"))
+    because otelc''s slog instrumentation does not export logs over OTLP, adds the OpenFeature traces
+    hook, and creates the Kafka producer span by hand in createProducerSpan. grpc.NewServer() and mustCreateClient
+    pass no stats handlers.'
+  must_mention:
+    '`src/checkout/Dockerfile` builds with `otelc` compile time instrumentation': found
+    no tracer or meter provider setup and no otelgrpc handlers in checkout source: manual
+    src/checkout/main.go:main: found
+  check_not_claimed:
+  - src/checkout/main.go:initTracerProvider sets up the tracer provider
+  - checkout passes otelgrpc.NewServerHandler to grpc.NewServer
+  - mustCreateClient adds otelgrpc.NewClientHandler
+  - checkout wraps its HTTP client with otelhttp.NewTransport
+  run_error: null
+  answer: 'Checkout doesn''t set up tracer or meter providers, and it doesn''t use otelgrpc, anywhere
+    in its Go source. The wiring is done at build time by compile-time instrumentation (`otelc`).
+
+
+    **What the source contains**
+
+    - `src/checkout/main.go`, `main()`: there is no `NewTracerProvider`, `NewMeterProvider` or `otel.SetTracerProvider`
+    call, and no OTLP exporter setup. The only OTel calls are `tracer = otel.Tracer("checkout")` (line
+    106) and `otel.GetTextMapPropagator()` (line 698). Both use the global API. The `otelslog.NewLogger("checkout")`
+    bridge at line 91 handles logs.
+
+    - `src/checkout/main.go`, `main()`: the gRPC server is created with a bare `grpc.NewServer()` (line
+    154). There is no `grpc.StatsHandler(otelgrpc.NewServerHandler())`.
+
+    - `src/checkout/main.go`, `mustCreateClient`: the clients are created with `grpc.NewClient(svcAddr,
+    ...)` (around line 405). I only read the start of the call, so I didn''t confirm which dial options
+    follow `svcAddr`. A grep of `src/checkout` for `otelgrpc` found no use in any Go file, which makes
+    it unlikely a handler is passed there.
+
+    - `src/checkout/go.mod`: `otelgrpc v0.73.0` appears only as an `// indirect` dependency, which fits
+    it not being imported directly.
+
+
+    **Where the instrumentation comes from**
+
+    - `src/checkout/Dockerfile` (line 20) builds with `go tool otelc go build ... main.go`. `src/checkout/README.md`
+    (line 16) shows the same command.
+
+    - `src/checkout/go.mod` has `go.opentelemetry.io/otelc v1.3.0` as an indirect dependency, and line
+    85 lists the tool `go.opentelemetry.io/otelc/tool/cmd/otelc`.
+
+    - The comment at `main.go:88-90` also refers to otelc.
+
+
+    **Uncertainty:** I''m inferring that `otelc` injects the SDK providers and the gRPC server and client
+    instrumentation at compile time. The repo doesn''t show that directly, because the otelc rules and
+    configuration aren''t in this checkout. Also, I did not run `kenning-tools` or search outside `src/checkout`.
+    A Dockerfile, compose file or env var elsewhere could affect the setup.'
+  suggested: partial
+  coverage: 2/2 automatic found, 1 manual
+  file_score: null
+  final_grade: correct
+  notes: '[first pass, blind grader]'
